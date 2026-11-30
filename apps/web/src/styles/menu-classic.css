@@ -1,0 +1,74 @@
+/* Classic menu style — glass finish.
+   Keeps Classic light and warm but turns the white surfaces into frosted glass: soft accent-tinted
+   light behind the page, translucent cards with a bright top edge, and a glossy sheen on the hero
+   and offer cards. Everything is scoped to .mb-theme-classic, so Aurora is untouched.
+   Only the larger surfaces (categories, search, rails, sheets) blur what is behind them; dish cards
+   sit on an already-blurred category, so they stay translucent without their own backdrop-filter. */
+
+.mb.mb-theme-classic{
+  --mb-glass:linear-gradient(155deg,#ffffffb3,#ffffff7a);
+  --mb-glass-solid:linear-gradient(160deg,#ffffffe6,#ffffffb8);
+  --mb-glass-border:#ffffffc7;
+  --mb-glass-edge:inset 0 1px 0 #ffffffe6;
+  --mb-glass-blur:saturate(1.6) blur(18px);
+  --mb-shadow:inset 0 1px 0 #fff,0 1px 2px #1a1a1a08,0 12px 30px -18px #1a1a1a45;
+}
+/* Soft light behind the glass: accent glows plus a warm one, fixed so they stay put while scrolling. */
+.mb-theme-classic:after{position:fixed;z-index:-2;inset:0;pointer-events:none;content:"";
+  background:
+    radial-gradient(55vmax 45vmax at 0% 8%,color-mix(in srgb,var(--mb-accent) 22%,transparent),transparent 70%),
+    radial-gradient(50vmax 42vmax at 100% 45%,color-mix(in srgb,var(--mb-accent) 14%,#f7c9a0 40%),transparent 72%),
+    radial-gradient(60vmax 40vmax at 30% 100%,color-mix(in srgb,var(--mb-accent) 16%,#c9dcff 50%),transparent 70%)}
+
+/* Hero: glossy diagonal sheen and a bright rim. */
+.mb-theme-classic .mb-hero{box-shadow:inset 0 -1px 0 #ffffff40,0 20px 40px -28px var(--mb-accent-deep)}
+.mb-theme-classic .mb-hero:after{position:absolute;z-index:-1;inset:0;background:linear-gradient(115deg,#ffffff38 0,#ffffff0d 32%,transparent 46%);content:"";pointer-events:none}
+
+/* Search + sticky bar */
+.mb-theme-classic .mb-search{border-color:var(--mb-glass-border);background:var(--mb-glass-solid);box-shadow:var(--mb-glass-edge),0 18px 36px -18px #1a1a1a59;backdrop-filter:var(--mb-glass-blur);-webkit-backdrop-filter:var(--mb-glass-blur)}
+.mb-theme-classic .mb-search:focus-within{border-color:color-mix(in srgb,var(--mb-accent) 55%,#fff);box-shadow:var(--mb-glass-edge),0 0 0 4px color-mix(in srgb,var(--mb-accent) 16%,transparent)}
+.mb-theme-classic .mb-search button{background:#ffffff99;box-shadow:inset 0 0 0 1px #0000000a}
+/* Once stuck to the top, the search + category bar is a solid strip (no glass). */
+.mb-theme-classic .mb-sticky.is-compact{background:#fff;box-shadow:0 1px 0 #1a1a1a12,0 10px 24px -18px #1a1a1a4d;backdrop-filter:none;-webkit-backdrop-filter:none}
+
+/* Category chips: solid (no glass). White pills with a soft lift; the active one is filled with the accent.
+   The circle style keeps its bare look. */
+.mb-theme-classic .mb-chips:not(.mb-chips-circle) .mb-chip{border-color:#0000000f;background:#fff;box-shadow:0 1px 2px #1a1a1a0f,0 6px 14px -10px #1a1a1a40}
+.mb-theme-classic .mb-chips:not(.mb-chips-circle) .mb-chip.is-active{border-color:var(--mb-accent);background:linear-gradient(180deg,color-mix(in srgb,var(--mb-accent) 86%,#fff),var(--mb-accent));color:#fff;box-shadow:0 8px 18px -8px var(--mb-accent)}
+.mb-theme-classic .mb-chips:not(.mb-chips-circle) .mb-chip-icon{box-shadow:inset 0 0 0 1px #0000000a}
+.mb-theme-classic .mb-chips:not(.mb-chips-circle) .mb-chip.is-active .mb-chip-icon{box-shadow:0 0 0 2px #ffffffd9}
+/* White strip behind the category chips under the search bar (top position). */
+.mb-theme-classic .mb-sticky .mb-chips{background:#fff;box-shadow:0 1px 0 #1a1a1a0f}
+.mb-theme-classic .mb-sticky.is-compact .mb-chips{box-shadow:none}
+.mb-theme-classic .mb-chips-dock{border-color:#0000000d;background:#fff;box-shadow:0 18px 40px -16px #1a1a1a47;backdrop-filter:none;-webkit-backdrop-filter:none}
+
+/* Offers: glossy highlight over the accent gradient. */
+.mb-theme-classic .mb-offer{box-shadow:inset 0 1px 0 #ffffff4d,inset 0 0 0 1px #ffffff1f,0 14px 30px -18px var(--mb-accent-deep)}
+.mb-theme-classic .mb-offer:before{position:absolute;z-index:-1;inset:0;background:linear-gradient(125deg,#ffffff33 0,#ffffff0a 38%,transparent 52%);content:"";pointer-events:none}
+.mb-theme-classic .mb-offer-eyebrow{background:#ffffff33;box-shadow:inset 0 0 0 1px #ffffff40;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+
+/* Popular rail */
+.mb-theme-classic .mb-feature-card{border-color:var(--mb-glass-border);background:var(--mb-glass);backdrop-filter:var(--mb-glass-blur);-webkit-backdrop-filter:var(--mb-glass-blur)}
+/* Popular panel stays solid white (no glass) so it reads cleanly over a background photo. */
+.mb-theme-classic .mb-featured,.mb-theme-classic .mb-menu-head,.mb-theme-classic .mb-menu-panel{border:1px solid #0000000a;background:#fff;box-shadow:0 1px 2px #1a1a1a0a,0 16px 40px -26px #1a1a1a59}
+.mb-theme-classic .mb-featured .mb-feature-card{border-color:#0000000d;background:#fff;box-shadow:0 1px 2px #1a1a1a0a,0 8px 20px -14px #1a1a1a40;backdrop-filter:none;-webkit-backdrop-filter:none}
+.mb-theme-classic .mb-feature-flag{background:#ffffffc7;box-shadow:inset 0 0 0 1px #ffffffe6,0 2px 8px #0002;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+
+/* Category panels, their dishes and the sidebar stay solid white (no glass), matching the Popular panel. */
+.mb-theme-classic .mb-category,.mb-theme-classic .mb-side-track{border:1px solid #0000000a;background:#fff;box-shadow:0 1px 2px #1a1a1a0a,0 16px 40px -26px #1a1a1a59;backdrop-filter:none;-webkit-backdrop-filter:none}
+.mb-theme-classic .mb-dish,.mb-theme-classic .mb-layout-compact{border-color:#0000000d;background:#fff;box-shadow:0 1px 2px #1a1a1a0a,0 8px 20px -14px #1a1a1a40}
+.mb-theme-classic .mb-layout-compact .mb-dish{border-color:var(--mb-line);background:transparent;box-shadow:none}
+
+/* Empty state + footer */
+.mb-theme-classic .mb-empty{border-color:#ffffffd9;background:#ffffff66;backdrop-filter:var(--mb-glass-blur);-webkit-backdrop-filter:var(--mb-glass-blur)}
+.mb-theme-classic .mb-footer{border-top-color:#ffffffb3}
+
+/* Dish sheet + offers popup: frosted sheets over the blurred page. */
+.mb-theme-classic .mb-sheet,.mb-theme-classic .mb-offer-sheet{background:linear-gradient(170deg,#ffffffeb,#fffffff5 40%);box-shadow:inset 0 1px 0 #fff,0 -20px 60px #0004;backdrop-filter:saturate(1.6) blur(26px);-webkit-backdrop-filter:saturate(1.6) blur(26px)}
+.mb-theme-classic .mb-sheet-price{border:1px solid #ffffffe6;background:linear-gradient(150deg,color-mix(in srgb,var(--mb-accent-soft) 70%,#fff),#f6f5f1cc);box-shadow:var(--mb-glass-edge)}
+.mb-theme-classic .mb-sheet-close{background:#ffffffb3;box-shadow:inset 0 0 0 1px #ffffffe6,0 4px 14px #0003;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+
+/* Browsers without backdrop-filter get near-solid surfaces so text stays readable. */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .mb.mb-theme-classic{--mb-glass:linear-gradient(155deg,#fffffff0,#ffffffe0)}
+}

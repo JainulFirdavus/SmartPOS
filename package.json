@@ -1,0 +1,41 @@
+{
+  "name": "restaurant-pos",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Restaurant super app: POS, QR ordering, kiosk, KDS and admin portals as microservices",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "setup": "tsx scripts/setup.ts",
+    "reset": "tsx scripts/setup.ts --reset",
+    "dev": "concurrently -k -n gw,id,bill,cat,ord,rt,prn,web -c gray,blue,magenta,yellow,green,cyan,white,red \"npm:dev:gateway\" \"npm:dev:identity\" \"npm:dev:billing\" \"npm:dev:catalog\" \"npm:dev:orders\" \"npm:dev:realtime\" \"npm:dev:print\" \"npm:dev:web\"",
+    "dev:services": "concurrently -k -n gw,id,bill,cat,ord,rt,prn -c gray,blue,magenta,yellow,green,cyan,white \"npm:dev:gateway\" \"npm:dev:identity\" \"npm:dev:billing\" \"npm:dev:catalog\" \"npm:dev:orders\" \"npm:dev:realtime\" \"npm:dev:print\"",
+    "dev:gateway": "npm run dev -w @rp/gateway",
+    "dev:identity": "npm run dev -w @rp/identity",
+    "dev:billing": "npm run dev -w @rp/billing",
+    "dev:catalog": "npm run dev -w @rp/catalog",
+    "dev:orders": "npm run dev -w @rp/orders",
+    "dev:realtime": "npm run dev -w @rp/realtime",
+    "dev:print": "npm run dev -w @rp/print-notify",
+    "dev:web": "npm run dev -w @rp/web",
+    "build:web": "npm run build -w @rp/web",
+    "start": "concurrently -k -n gw,id,bill,cat,ord,rt,prn,web \"npm start -w @rp/gateway\" \"npm start -w @rp/identity\" \"npm start -w @rp/billing\" \"npm start -w @rp/catalog\" \"npm start -w @rp/orders\" \"npm start -w @rp/realtime\" \"npm start -w @rp/print-notify\" \"npm start -w @rp/web\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit && npm run typecheck -w @rp/web",
+    "test": "node --import tsx --test packages/common/test/*.test.ts",
+    "test:e2e": "tsx scripts/e2e.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.30",
+    "concurrently": "^9.2.1",
+    "tsx": "^4.20.3",
+    "typescript": "^5.9.2",
+    "@types/nodemailer": "^7.0.1"
+  }
+}

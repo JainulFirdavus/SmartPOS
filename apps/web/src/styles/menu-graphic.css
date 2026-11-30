@@ -1,0 +1,161 @@
+/* Graphic menu style (restaurant setting: Menu style → Graphic).
+   A moody, editorial skin over the same guest-menu markup as Classic: a dark page with a diagonal
+   dusky-rose light band, big white display type, black pill chips (the active one turns white),
+   white rounded cards with black text, large rounded photo tiles and outlined circle buttons.
+   The restaurant's accent colour is used for the round highlights. Everything is scoped to
+   .mb-theme-graphic, so Classic and Aurora are untouched. */
+
+.mb.mb-theme-graphic{
+  --mb-ink:#fff;
+  --mb-muted:#ffffffad;
+  --mb-faint:#ffffff73;
+  --mb-line:#ffffff1f;
+  --mb-canvas:#0d0b14;
+  --mb-card:#fff;
+  --mb-sale:#f43f5e;
+  --mb-radius:28px;
+  --g-dark:#121016;
+  --g-pill:#000;
+  --g-ring:#ffffff33;
+  --g-glass:#ffffff12;
+  --mb-shadow:0 22px 44px -30px #000;
+  color-scheme:dark;
+  background:var(--mb-canvas);
+}
+/* White surfaces switch the text tokens back to dark ink. */
+.mb-theme-graphic .mb-dish,.mb-theme-graphic .mb-layout-compact,.mb-theme-graphic .mb-offer,.mb-theme-graphic .mb-sheet{
+  --mb-ink:var(--g-dark);--mb-muted:#5d5965;--mb-faint:#938f9a;--mb-line:#ebe9ee;color:var(--mb-ink)}
+
+/* Page light: dark top, a dusky-rose band across the middle, plum and rose further down. */
+.mb-theme-graphic:after{position:fixed;z-index:-2;inset:0;pointer-events:none;content:"";
+  background:linear-gradient(158deg,#0a0910 0%,#110e1a 16%,#3a2337 32%,#9a5864 45%,#4b2c45 57%,#211a33 70%,#6c4155 86%,#352640 100%)}
+.mb-theme-graphic:before{opacity:calc(var(--mb-bg-opacity,0) * .5);mix-blend-mode:soft-light}
+.mb-graphic{position:fixed;z-index:-1;inset:0;overflow:hidden;pointer-events:none}
+.mb-graphic i{position:absolute;display:block;border-radius:50%;filter:blur(80px)}
+.mb-graphic i:nth-child(1){top:-18vmax;right:-22vmax;width:55vmax;height:55vmax;background:color-mix(in srgb,var(--mb-accent) 45%,#2a1f45);opacity:.35}
+.mb-graphic i:nth-child(2){top:38%;left:-24vmax;width:50vmax;height:40vmax;background:#c07383;opacity:.3}
+.mb-graphic i:nth-child(3){bottom:-20vmax;right:-10vmax;width:60vmax;height:45vmax;background:#4a2d6b;opacity:.45}
+
+/* ---------- Hero: no coloured block; big type straight on the page ---------- */
+.mb-theme-graphic .mb-hero{border-radius:0;background:transparent}
+.mb-theme-graphic .mb-hero-image{-webkit-mask-image:linear-gradient(180deg,#000 35%,transparent 100%);mask-image:linear-gradient(180deg,#000 35%,transparent 100%)}
+.mb-theme-graphic .mb-hero-shade{background:linear-gradient(180deg,#0a091066 0,transparent 30%,#0a0910b3 100%)}
+.mb-theme-graphic .mb-hero:not(.has-image) .mb-hero-shade{background:none}
+.mb-theme-graphic .mb-hero h1{font-size:clamp(40px,11.5vw,56px);line-height:1;letter-spacing:-.045em}
+.mb-theme-graphic .mb-hero p{color:#ffffffbf}
+.mb-theme-graphic .mb-kicker{display:inline-block;margin-bottom:12px;padding:6px 12px;border:1px solid var(--g-ring);border-radius:999px;color:#ffffffd9;font-size:10px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.mb-theme-graphic .mb-logo{width:60px;height:60px;border:0;border-radius:50%;background:var(--mb-accent);box-shadow:0 0 0 1px var(--g-ring),0 12px 26px -12px #000}
+.mb-theme-graphic .mb-hero-pill{min-height:48px;padding:0 18px;border:1px solid var(--g-ring);background:transparent;font-weight:600}
+
+/* ---------- Search + sticky bar ---------- */
+.mb-theme-graphic .mb-search{height:52px;border:1px solid #ffffff26;border-radius:999px;background:var(--g-glass);box-shadow:none;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.mb-theme-graphic .mb-search:focus-within{border-color:#ffffff66;box-shadow:0 0 0 4px #ffffff14}
+.mb-theme-graphic .mb-sticky.is-compact .mb-search{box-shadow:none}
+.mb-theme-graphic .mb-search>svg{color:#ffffffa6}
+.mb-theme-graphic .mb-search button{border-radius:50%;background:#ffffff1f;color:#fff}
+.mb-theme-graphic .mb-sticky.is-compact{background:#0d0b14d1;box-shadow:0 1px 0 #ffffff14;backdrop-filter:saturate(1.3) blur(18px);-webkit-backdrop-filter:saturate(1.3) blur(18px)}
+.mb-theme-graphic .mb-sticky-brand img,.mb-theme-graphic .mb-sticky-brand span{border-radius:50%}
+
+/* ---------- Category chips: black pills, the active one white ---------- */
+.mb-theme-graphic .mb-chips:not(.mb-chips-circle) .mb-chip{height:48px;padding:4px 20px 4px 4px;border:1px solid #ffffff12;background:var(--g-pill);color:#fff;font-weight:600;box-shadow:none}
+.mb-theme-graphic .mb-chips:not(.mb-chips-circle) .mb-chip.is-active{border-color:#fff;background:#fff;color:var(--g-dark);box-shadow:0 10px 24px -12px #000}
+.mb-theme-graphic .mb-chips:not(.mb-chips-circle) .mb-chip-icon{width:38px;height:38px;background:#ffffff1a}
+.mb-theme-graphic .mb-chips:not(.mb-chips-circle) .mb-chip.is-active .mb-chip-icon{background:#0000000f;box-shadow:none}
+.mb-theme-graphic .mb-chips-circle .mb-chip{color:#ffffffb3}
+.mb-theme-graphic .mb-chips-circle .mb-chip-icon{border:3px solid var(--g-pill);background:#ffffff1a;box-shadow:0 0 0 1.5px var(--g-ring)}
+.mb-theme-graphic .mb-chips-circle .mb-chip.is-active{color:#fff}
+.mb-theme-graphic .mb-chips-circle .mb-chip.is-active .mb-chip-icon{box-shadow:0 0 0 2.5px #fff}
+.mb-theme-graphic .mb-chips-dock{border:1px solid #ffffff1a;border-radius:32px;background:#0d0b14cc;box-shadow:0 20px 44px -18px #000;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+
+/* ---------- Section titles: plain big white type ---------- */
+.mb.mb-theme-graphic .mb-section-head>div,.mb.mb-theme-graphic .mb-menu-head{padding:0;overflow:visible;border:0;border-radius:0;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+.mb.mb-theme-graphic .mb-section-head>div:before,.mb.mb-theme-graphic .mb-menu-head:before{display:none}
+.mb-theme-graphic .mb-section-head span,.mb-theme-graphic .mb-menu-head span{color:#ffffff99;font-weight:700}
+.mb-theme-graphic .mb-section-head h2,.mb-theme-graphic .mb-menu-head h2{margin-top:6px;color:#fff;font-size:30px;line-height:1.05;letter-spacing:-.04em}
+.mb-theme-graphic .mb-section-head{margin-bottom:16px}
+.mb-theme-graphic .mb-menu-head{margin-bottom:6px}
+.mb.mb-theme-graphic .mb-menu-panel{padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+
+/* ---------- Offers: white cards with big black type ---------- */
+.mb-theme-graphic .mb-offer{min-height:190px;padding:22px 22px 18px;border-radius:32px;background:#fff;box-shadow:0 26px 50px -30px #000}
+.mb-theme-graphic .mb-offer:after{opacity:.95}
+.mb-theme-graphic .mb-offer-eyebrow{padding:5px 11px;background:var(--g-pill);color:#fff}
+.mb-theme-graphic .mb-offer-discount{font-size:40px;letter-spacing:-.045em}
+.mb-theme-graphic .mb-offer h3{font-size:16px}
+.mb-theme-graphic .mb-offer p{color:var(--mb-muted)}
+.mb-theme-graphic .mb-offer-code{border-color:#12101640}
+.mb-theme-graphic .mb-offer-actions button{min-height:40px;padding:0 18px;background:var(--g-pill);color:#fff!important}
+
+/* ---------- Popular: photo tiles straight on the page ---------- */
+.mb-theme-graphic .mb-featured{padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.mb-theme-graphic .mb-featured .mb-rail{margin:0 -16px;padding:2px 16px 14px;border-radius:0;scroll-padding-inline:16px}
+.mb-theme-graphic .mb-feature-card{padding:0;border:0;background:none;box-shadow:none}
+.mb-theme-graphic .mb-feature-card .mb-dish-media{aspect-ratio:4/5;border-radius:28px;box-shadow:0 20px 40px -26px #000}
+.mb-theme-graphic .mb-feature-flag{top:10px;right:10px;background:#000000a6;color:#fff;box-shadow:none;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.mb-theme-graphic .mb-feature-copy{min-height:0;padding:10px 6px 0}
+
+/* ---------- Categories: no panel, big white titles ---------- */
+.mb-theme-graphic .mb-category{margin-top:30px;padding:0;border-radius:0;background:none}
+.mb-theme-graphic .mb-category-head{margin:0 2px 14px}
+.mb-theme-graphic .mb-category-head h3{color:#fff;font-size:calc(25px * var(--mb-fs));letter-spacing:-.035em}
+.mb-theme-graphic .mb-category-head>span{border:1px solid var(--g-ring);background:transparent;color:#fff}
+
+/* ---------- Dishes: white rounded cards; prices as pills ---------- */
+.mb-theme-graphic .mb-dish{padding:12px;border:0;border-radius:28px;background:#fff;box-shadow:var(--mb-shadow)}
+.mb-theme-graphic .mb-dish-media{border-radius:22px}
+.mb-theme-graphic .mb-dish-copy{padding:4px 2px}
+.mb-theme-graphic .mb-dish-copy .mb-price{padding:5px 12px;border-radius:999px;background:var(--g-dark);color:#fff}
+.mb-theme-graphic .mb-dish-copy .mb-price.is-sale{background:var(--mb-sale)}
+.mb-theme-graphic .mb-dish-copy .mb-price del{color:#ffffffb3}
+.mb-theme-graphic .mb-dish-copy .mb-price-unit{color:#ffffffb3}
+.mb-theme-graphic .mb-dish-copy .mb-price em{background:#ffffff26;color:#fff}
+.mb-theme-graphic .mb-dish-discount{border-radius:999px}
+/* Grid: photo tiles on the page, white text underneath */
+.mb-theme-graphic .mb-layout-grid .mb-dish{--mb-ink:#fff;--mb-muted:#ffffffad;padding:0;border-radius:0;background:none;box-shadow:none;color:#fff}
+.mb-theme-graphic .mb-layout-grid .mb-dish-media{border-radius:26px;box-shadow:0 20px 40px -26px #000}
+.mb-theme-graphic .mb-grid-3 .mb-dish-media{border-radius:20px}
+.mb-theme-graphic .mb-layout-grid .mb-dish-copy{padding:10px 4px 0}
+.mb-theme-graphic .mb-layout-grid .mb-dish-copy .mb-price{background:#fff;color:var(--g-dark)}
+.mb-theme-graphic .mb-layout-grid .mb-dish-copy .mb-price.is-sale{background:var(--mb-sale);color:#fff}
+.mb-theme-graphic .mb-layout-grid .mb-dish-copy .mb-price del,.mb-theme-graphic .mb-layout-grid .mb-dish-copy .mb-price-unit{color:inherit;opacity:.65}
+.mb-theme-graphic .mb-grid-3 .mb-dish-copy .mb-price{padding:3px 8px}
+/* Compact: one white card, light dividers */
+.mb-theme-graphic .mb-layout-compact{padding:4px 16px;border:0;border-radius:28px;background:#fff;box-shadow:var(--mb-shadow)}
+.mb-theme-graphic .mb-layout-compact .mb-dish{padding:12px 0;border-bottom:1px solid var(--mb-line);border-radius:0;background:transparent;box-shadow:none}
+.mb-theme-graphic .mb-layout-compact .mb-dish:last-child{border-bottom:0}
+.mb-theme-graphic .mb-layout-compact .mb-dish-media{border-radius:50%}
+.mb-theme-graphic .mb-layout-compact .mb-dish-copy .mb-price{padding:3px 10px}
+@media(hover:hover){
+  .mb-theme-graphic .mb-dish-media img{transition:transform .35s ease}
+  .mb-theme-graphic .mb-dish:hover .mb-dish-media img,.mb-theme-graphic .mb-feature-card:hover .mb-dish-media img{transform:scale(1.05)}
+}
+.mb-theme-graphic .mb-dish:focus-visible,.mb-theme-graphic .mb-feature-card:focus-visible,.mb-theme-graphic .mb-chip:focus-visible{outline-color:#fff}
+
+/* ---------- Sidebar categories ---------- */
+.mb-theme-graphic .mb-side-track{border:1px solid #ffffff14;border-radius:28px;background:#0000004d;box-shadow:none;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.mb-theme-graphic .mb-side-item{color:#ffffffb3}
+.mb-theme-graphic .mb-side-icon{border-radius:50%;background:#ffffff1a}
+.mb-theme-graphic .mb-side-item.is-active{border-radius:20px;background:#fff;color:var(--g-dark)}
+.mb-theme-graphic .mb-side-item.is-active:before{display:none}
+.mb-theme-graphic .mb-side-circle .mb-side-icon{border-color:var(--g-pill)}
+
+/* ---------- Empty + footer ---------- */
+.mb-theme-graphic .mb-empty{border:1.5px dashed var(--g-ring);border-radius:28px}
+.mb-theme-graphic .mb-empty button{background:#fff;color:var(--g-dark)!important}
+.mb-theme-graphic .mb-footer{border-top-color:#ffffff1a}
+
+/* ---------- Dish sheet (white) + offers popup (dark) ---------- */
+.mb-theme-graphic .mb-sheet{border-radius:36px 36px 0 0;background:#fff}
+.mb-theme-graphic .mb-sheet-close{background:var(--g-pill);color:#fff!important;box-shadow:none}
+.mb-theme-graphic .mb-sheet-category{color:var(--mb-muted)}
+.mb-theme-graphic .mb-sheet-body h2{font-size:30px;letter-spacing:-.04em}
+.mb-theme-graphic .mb-sheet-price{border-radius:24px;background:#f3f1f5}
+.mb-theme-graphic .mb-offer-sheet{border-top:1px solid #ffffff1a;border-radius:36px 36px 0 0;background:#15111d}
+.mb-theme-graphic .mb-offer-sheet-grabber{background:#ffffff33}
+.mb-theme-graphic .mb-offer-sheet-close{border:1px solid var(--g-ring);background:transparent;color:#fff!important}
+.mb-theme-graphic .mb-offer-sheet-icon{border-radius:50%;background:var(--mb-accent);color:#fff}
+.mb-theme-graphic .mb-offer-sheet-cta{border-radius:999px;background:#fff;color:var(--g-dark)!important}
+@media(min-width:720px){
+  .mb-theme-graphic .mb-hero{border-radius:0}
+  .mb-theme-graphic .mb-sheet,.mb-theme-graphic .mb-offer-sheet{border-radius:36px}
+}

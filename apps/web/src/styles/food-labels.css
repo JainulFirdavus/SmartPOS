@@ -1,0 +1,38 @@
+.admin-app .food-label-toggle,
+.customer-portal .food-label-toggle {
+  width: max-content;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: #f5f6f4;
+  color: #647068;
+  font-size: 10px;
+}
+
+.admin-app .food-label-toggle.spicy span {
+  color: #cf4937;
+  font-size: 13px;
+}
+
+.admin-app .food-label-toggle.spicy.selected,
+.customer-portal .portal-dish-actions .portal-checkbox:nth-child(3):has(input:checked) {
+  background: #fff0ed;
+  color: #cf4937;
+}
+
+.admin-app .food-label-toggle.popular.selected,
+.customer-portal .portal-dish-actions .portal-checkbox:nth-child(4):has(input:checked) {
+  background: #fff3dc;
+  color: #a46b06;
+}
+
+.admin-app .food-label-toggle.vegetarian.selected,
+.customer-portal .portal-dish-actions .portal-checkbox:nth-child(5):has(input:checked) {
+  background: #e1f4e8;
+  color: #24824b;
+}
+
+.customer-portal .portal-dish-actions .portal-checkbox:nth-child(3)::before {
+  content: "🌶";
+  color: #cf4937;
+  font-size: 13px;
+}
