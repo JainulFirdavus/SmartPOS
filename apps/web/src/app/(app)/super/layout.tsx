@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
-import { Activity, Building2, CreditCard, Gauge, Layers, MonitorSmartphone, ScrollText, ShieldCheck, Users } from 'lucide-react'
+import { Activity, Settings, Building2, CreditCard, Gauge, Layers, MonitorSmartphone, ScrollText, ShieldCheck, UserCog } from 'lucide-react'
 import { Logo } from '@/components/marketing'
 import { PortalShell } from '@/components/portal-shell'
 import { ThemeRoot } from '@/components/theme'
@@ -11,7 +11,7 @@ import { Badge, Spinner, useUI } from '@/components/ui'
 import { claimsOf, getToken, setToken } from '@/lib/api'
 import { useData } from '@/lib/hooks'
 import { useRealtime } from '@/lib/socket'
-import { SuperCtx } from './session'
+import { SuperCtx, useSuperAppearance } from './session'
 
 
 function Shell({ token, name, children }: { token: string; name: string; children: ReactNode }) {
@@ -27,12 +27,12 @@ function Shell({ token, name, children }: { token: string; name: string; childre
   const pendingBadge = (n?: number) => (n ? <Badge tone="primary" className="!px-2 !py-0.5 text-[10px]">{n}</Badge> : undefined)
   return (
     <PortalShell
-      brand={<span className="flex items-center gap-2"><Logo size="sm" dark /></span>}
+      brand={<span className="flex items-center gap-2"><Logo size="sm" /></span>}
       nav={[
         { items: [{ href: '/super', label: 'Overview', icon: Gauge, exact: true }] },
         { title: 'Customers', items: [{ href: '/super/merchants', label: 'Restaurants', icon: Building2 }, { href: '/super/billing', label: 'Billing & requests', icon: CreditCard, badge: pendingBadge((bstats?.openRequests ?? 0) + (bstats?.newLeads ?? 0)) }] },
         { title: 'Product', items: [{ href: '/super/plans', label: 'Plans & features', icon: Layers }] },
-        { title: 'Platform', items: [{ href: '/super/users', label: 'All users', icon: Users }, { href: '/super/devices', label: 'All devices', icon: MonitorSmartphone }, { href: '/super/audit', label: 'Audit log', icon: ScrollText }, { href: '/super/health', label: 'System health', icon: Activity }] },
+        { title: 'Platform', items: [{ href: '/super/users', label: 'Super admins', icon: UserCog }, { href: '/super/devices', label: 'All devices', icon: MonitorSmartphone }, { href: '/super/audit', label: 'Audit log', icon: ScrollText }, { href: '/super/health', label: 'System health', icon: Activity }, { href: '/super/settings', label: 'Settings', icon: Settings }] },
       ]}
       user={{ name, sub: 'Super admin' }}
       onSignOut={() => { setToken('user', null); setToken('support', null); router.push('/login') }}
@@ -46,6 +46,7 @@ function Shell({ token, name, children }: { token: string; name: string; childre
 export default function SuperLayout({ children }: { children: ReactNode }) {
   const router = useRouter()
   const [session, setSession] = useState<{ token: string; name: string } | null>(null)
+  const appearance = useSuperAppearance()
   useEffect(() => {
     const t = getToken('user')
     const c = claimsOf(t)
@@ -57,7 +58,7 @@ export default function SuperLayout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('rp:unauthorized', onUnauth)
   }, [router])
   return (
-    <ThemeRoot theme="super">
+    <ThemeRoot theme="super" appearance={appearance}>
       {session ? <SuperCtx.Provider value={session}><Shell token={session.token} name={session.name}>{children}</Shell></SuperCtx.Provider> : <Spinner className="min-h-dvh" />}
     </ThemeRoot>
   )

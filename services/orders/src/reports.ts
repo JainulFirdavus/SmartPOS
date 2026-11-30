@@ -54,14 +54,15 @@ export async function summary(mid: string, from: Date, to: Date, tz: string, out
 }
 
 /** Advanced reports (Premium): channels, staff, outlets, order speed. */
-export async function advanced(mid: string, from: Date, to: Date) {
-  const p = [mid, from, to]
+export async function advanced(mid: string, from: Date, to: Date, outletId?: string | null) {
+  const p = [mid, from, to, outletId ?? null]
+  const where = 'merchant_id = $1 AND created_at BETWEEN $2 AND $3 AND ($4::uuid IS NULL OR outlet_id = $4)'
   const [channels, staff, outlets, speed, rejected] = await Promise.all([
-    db.query(`SELECT channel, count(*)::int AS orders, sum(subtotal) AS value FROM orders WHERE merchant_id = $1 AND created_at BETWEEN $2 AND $3 AND status NOT IN ('rejected','cancelled','pending') GROUP BY 1 ORDER BY value DESC`, p),
-    db.query(`SELECT COALESCE(cashier_name, '—') AS name, count(*)::int AS invoices, sum(total) AS revenue, sum(discount) AS discounts FROM invoices WHERE merchant_id = $1 AND created_at BETWEEN $2 AND $3 AND status = 'paid' GROUP BY 1 ORDER BY revenue DESC`, p),
-    db.query(`SELECT outlet_id, count(*)::int AS invoices, sum(total) AS revenue FROM invoices WHERE merchant_id = $1 AND created_at BETWEEN $2 AND $3 AND status = 'paid' GROUP BY 1 ORDER BY revenue DESC`, p),
-    db.one(`SELECT COALESCE(avg(extract(epoch FROM accepted_at - created_at)) FILTER (WHERE channel IN ('QR','KIOSK')), 0) AS accept_seconds, COALESCE(avg(extract(epoch FROM ready_at - accepted_at)), 0) AS prep_seconds FROM orders WHERE merchant_id = $1 AND created_at BETWEEN $2 AND $3 AND accepted_at IS NOT NULL`, p),
-    db.one(`SELECT count(*)::int AS count FROM orders WHERE merchant_id = $1 AND created_at BETWEEN $2 AND $3 AND status = 'rejected'`, p),
+    db.query(`SELECT channel, count(*)::int AS orders, sum(subtotal) AS value FROM orders WHERE ${where} AND status NOT IN ('rejected','cancelled','pending') GROUP BY 1 ORDER BY value DESC`, p),
+    db.query(`SELECT COALESCE(cashier_name, '—') AS name, count(*)::int AS invoices, sum(total) AS revenue, sum(discount) AS discounts FROM invoices WHERE ${where} AND status = 'paid' GROUP BY 1 ORDER BY revenue DESC`, p),
+    db.query(`SELECT outlet_id, count(*)::int AS invoices, sum(total) AS revenue FROM invoices WHERE ${where} AND status = 'paid' GROUP BY 1 ORDER BY revenue DESC`, p),
+    db.one(`SELECT COALESCE(avg(extract(epoch FROM accepted_at - created_at)) FILTER (WHERE channel IN ('QR','KIOSK')), 0) AS accept_seconds, COALESCE(avg(extract(epoch FROM ready_at - accepted_at)), 0) AS prep_seconds FROM orders WHERE ${where} AND accepted_at IS NOT NULL`, p),
+    db.one(`SELECT count(*)::int AS count FROM orders WHERE ${where} AND status = 'rejected'`, p),
   ])
   return {
     channels: channels.map((c) => ({ ...c, value: round2(c.value) })),
@@ -72,9 +73,38 @@ export async function advanced(mid: string, from: Date, to: Date) {
   }
 }
 
+/** Branches side by side: sales in the period plus what is happening right now, one row per outlet. */
+export async function branches(mid: string, from: Date, to: Date, outletId?: string | null) {
+  const p = [mid, from, to, outletId ?? null]
+  const recent = "created_at > now() - interval '24 hours'"
+  const [sales, live, bills] = await Promise.all([
+    db.query(`SELECT outlet_id, count(*)::int AS invoices, COALESCE(sum(total),0) AS revenue, COALESCE(avg(total),0) AS avg_ticket, COALESCE(sum(discount),0) AS discount FROM invoices WHERE merchant_id = $1 AND created_at BETWEEN $2 AND $3 AND ($4::uuid IS NULL OR outlet_id = $4) AND status = 'paid' GROUP BY 1`, p),
+    db.query(`SELECT outlet_id, count(*) FILTER (WHERE status = 'pending' AND ${recent})::int AS pending, count(*) FILTER (WHERE status IN ('accepted','preparing') AND ${recent})::int AS cooking, count(*) FILTER (WHERE status = 'ready' AND ${recent})::int AS ready, count(*) FILTER (WHERE created_at BETWEEN $2 AND $3 AND status NOT IN ('rejected','cancelled'))::int AS orders FROM orders WHERE merchant_id = $1 AND ($4::uuid IS NULL OR outlet_id = $4) AND created_at > LEAST($2, now() - interval '24 hours') GROUP BY 1`, p),
+    db.query(`SELECT outlet_id, count(*)::int AS open_bills FROM bills WHERE merchant_id = $1 AND ($2::uuid IS NULL OR outlet_id = $2) AND status = 'open' GROUP BY 1`, [mid, outletId ?? null]),
+  ])
+  const ids = new Set([...sales, ...live, ...bills].map((r) => r.outlet_id as string))
+  return [...ids].map((id) => {
+    const s = sales.find((r) => r.outlet_id === id)
+    const l = live.find((r) => r.outlet_id === id)
+    return {
+      outletId: id,
+      invoices: s?.invoices ?? 0,
+      revenue: round2(s?.revenue ?? 0),
+      avgTicket: round2(s?.avg_ticket ?? 0),
+      discount: round2(s?.discount ?? 0),
+      orders: l?.orders ?? 0,
+      pending: l?.pending ?? 0,
+      cooking: l?.cooking ?? 0,
+      ready: l?.ready ?? 0,
+      openBills: bills.find((r) => r.outlet_id === id)?.open_bills ?? 0,
+    }
+  })
+}
+
 type Column = { header: string; key: string; width: number; type?: 'money' | 'number' }
 
-export async function exportReport(mid: string, type: string, from: Date, to: Date, tz: string, currency: string) {
+export async function exportReport(mid: string, type: string, from: Date, to: Date, tz: string, currency: string, outletId?: string | null) {
+  const branch = outletId ?? null
   const dt = new Intl.DateTimeFormat('en-GB', { timeZone: tz, dateStyle: 'short', timeStyle: 'short' })
   let title = ''
   let columns: Column[] = []
@@ -87,12 +117,12 @@ export async function exportReport(mid: string, type: string, from: Date, to: Da
       { header: 'Service', key: 'service', width: 11, type: 'money' }, { header: 'Tax', key: 'tax', width: 10, type: 'money' }, { header: 'Rounding', key: 'rounding', width: 10, type: 'money' },
       { header: 'Total', key: 'total', width: 12, type: 'money' }, { header: 'Payment', key: 'payment', width: 10 }, { header: 'Status', key: 'status', width: 8 },
     ]
-    const list = await db.query("SELECT * FROM invoices WHERE merchant_id = $1 AND created_at BETWEEN $2 AND $3 ORDER BY created_at", [mid, from, to])
+    const list = await db.query('SELECT * FROM invoices WHERE merchant_id = $1 AND created_at BETWEEN $2 AND $3 AND ($4::uuid IS NULL OR outlet_id = $4) ORDER BY created_at', [mid, from, to, branch])
     rows = list.map((i) => ({ number: i.number, date: dt.format(i.created_at), type: i.order_type, table: i.table_name ?? '', cashier: i.cashier_name ?? '', subtotal: i.subtotal, discount: i.discount, service: i.service_charge, tax: i.tax, rounding: i.rounding, total: i.total, payment: i.payment_method, status: i.status }))
   } else if (type === 'items') {
     title = 'Item sales'
     columns = [{ header: 'Item', key: 'name', width: 32 }, { header: 'Qty', key: 'qty', width: 8, type: 'number' }, { header: 'Revenue', key: 'revenue', width: 13, type: 'money' }, { header: 'Cost', key: 'cost', width: 12, type: 'money' }, { header: 'Profit', key: 'profit', width: 12, type: 'money' }]
-    const list = await db.query(`SELECT li->>'name' AS name, sum((li->>'qty')::int)::int AS qty, sum((li->>'total')::numeric) AS revenue, sum(COALESCE((li->>'cost')::numeric,0)) AS cost FROM invoices, jsonb_array_elements(items) li WHERE merchant_id = $1 AND created_at BETWEEN $2 AND $3 AND status = 'paid' GROUP BY 1 ORDER BY revenue DESC`, [mid, from, to])
+    const list = await db.query(`SELECT li->>'name' AS name, sum((li->>'qty')::int)::int AS qty, sum((li->>'total')::numeric) AS revenue, sum(COALESCE((li->>'cost')::numeric,0)) AS cost FROM invoices, jsonb_array_elements(items) li WHERE merchant_id = $1 AND created_at BETWEEN $2 AND $3 AND ($4::uuid IS NULL OR outlet_id = $4) AND status = 'paid' GROUP BY 1 ORDER BY revenue DESC`, [mid, from, to, branch])
     rows = list.map((r) => ({ ...r, profit: round2(r.revenue - r.cost) }))
   } else if (type === 'daily') {
     title = 'Daily sales'
@@ -100,8 +130,8 @@ export async function exportReport(mid: string, type: string, from: Date, to: Da
     rows = await db.query(
       `SELECT to_char(created_at AT TIME ZONE $4, 'YYYY-MM-DD') AS day, count(*)::int AS invoices, sum(subtotal) AS gross, sum(discount) AS discount, sum(tax) AS tax, sum(total) AS revenue,
         sum(total) FILTER (WHERE payment_method = 'cash') AS cash, sum(total) FILTER (WHERE payment_method = 'card') AS card, sum(total) FILTER (WHERE payment_method = 'qr') AS qr
-       FROM invoices WHERE merchant_id = $1 AND created_at BETWEEN $2 AND $3 AND status = 'paid' GROUP BY 1 ORDER BY 1`,
-      [mid, from, to, tz],
+       FROM invoices WHERE merchant_id = $1 AND created_at BETWEEN $2 AND $3 AND ($5::uuid IS NULL OR outlet_id = $5) AND status = 'paid' GROUP BY 1 ORDER BY 1`,
+      [mid, from, to, tz, branch],
     )
   } else throw badRequest('Unknown report')
 

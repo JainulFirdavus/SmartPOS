@@ -10,14 +10,18 @@ import { Button, Spinner } from './ui'
 
 /**
  * Screens that run on a paired device (kiosk, KDS, order display, customer display).
- * An owner/manager signed in on this browser may also open them for testing.
+ * An owner/manager signed in on this browser may also open them for testing,
+ * and so may a super admin in a "log in as" support session (no pairing needed).
  */
 export function DeviceGate({ types, theme, label, children }: { types: string[]; theme: PortalTheme; label: string; children: (token: string, claims: Record<string, any>) => ReactNode }) {
   const device = useToken('device')
   const user = useToken('user')
-  if (device === undefined || user === undefined) return <ThemeRoot theme={theme}><Spinner className="min-h-dvh" /></ThemeRoot>
+  const support = useToken('support')
+  if (device === undefined || user === undefined || support === undefined) return <ThemeRoot theme={theme}><Spinner className="min-h-dvh" /></ThemeRoot>
   const dc = claimsOf(device)
   if (device && dc && types.includes(dc.dtype)) return <>{children(device, dc)}</>
+  const spc = claimsOf(support)
+  if (support && spc?.mid) return <>{children(support, spc)}</>
   const uc = claimsOf(user)
   if (user && uc && ['owner', 'manager'].includes(uc.role) && uc.mid) return <>{children(user, uc)}</>
   return (

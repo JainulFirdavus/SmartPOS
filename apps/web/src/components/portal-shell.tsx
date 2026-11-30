@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 import { Lock, LogOut, Menu as MenuIcon, X } from 'lucide-react'
 import { cx } from '@/lib/format'
+import { ModeSwitch } from './theme'
 
 export type NavItem = { href: string; label: string; icon: ComponentType<{ className?: string }>; locked?: boolean; badge?: ReactNode; exact?: boolean }
 export type NavGroup = { title?: string; items: NavItem[] }
@@ -42,6 +43,7 @@ export function PortalShell({ brand, nav, user, onSignOut, banner, children, foo
         ))}
       </nav>
       {footer}
+      <div className="px-3 pb-3"><ModeSwitch /></div>
       <div className="flex items-center gap-3 border-t border-line px-4 py-3">
         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary font-bold text-on-primary">{user.name.charAt(0).toUpperCase()}</span>
         <div className="min-w-0 flex-1"><div className="truncate text-sm font-bold text-ink">{user.name}</div>{user.sub && <div className="truncate text-xs text-muted">{user.sub}</div>}</div>
@@ -51,7 +53,7 @@ export function PortalShell({ brand, nav, user, onSignOut, banner, children, foo
   )
 
   return (
-    <div className="min-h-dvh bg-bg">
+    <div className="min-h-dvh">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-line lg:block">{sidebar}</aside>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">

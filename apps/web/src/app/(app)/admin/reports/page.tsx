@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Download, FileSpreadsheet, Lock } from 'lucide-react'
+import { Download, FileSpreadsheet, Lock, Store } from 'lucide-react'
 import { CHANNEL_LABELS, type Channel } from '@rp/common/features'
 import { Button, Card, CardHeader, EmptyState, Input, PageHeader, Segmented, Skeleton, Stat, Table, useUI } from '@/components/ui'
 import { download } from '@/lib/api'
@@ -10,6 +10,7 @@ import { useData } from '@/lib/hooks'
 import { money } from '@/lib/format'
 import { PAYMENT_LABEL } from '@/lib/orders'
 import { useAdmin } from '../session'
+import { BranchPicker } from '../branch'
 
 const COLORS = ['#f97316', '#0ea5e9', '#22c55e', '#a855f7', '#eab308', '#ef4444']
 type Preset = 'today' | 'yesterday' | '7d' | '30d' | 'month' | 'custom'
@@ -27,12 +28,14 @@ function rangeFor(p: Preset, custom: { from: string; to: string }) {
 }
 
 export default function Reports() {
-  const { token, currency, has } = useAdmin()
+  const { token, currency, has, me, branch, branchQs, multiBranch, outletName, setBranch } = useAdmin()
   const { toast } = useUI()
   const [preset, setPreset] = useState<Preset>('7d')
   const [custom, setCustom] = useState({ from: '', to: '' })
   const r = useMemo(() => rangeFor(preset, custom), [preset, custom])
-  const qs = `from=${encodeURIComponent(r.from.toISOString())}&to=${encodeURIComponent(r.to.toISOString())}&tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`
+  const range = `from=${encodeURIComponent(r.from.toISOString())}&to=${encodeURIComponent(r.to.toISOString())}&tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`
+  const qs = branchQs ? `${range}&${branchQs}` : range
+  const { data: branches } = useData<any[]>(multiBranch && !branch ? `/orders/reports/branches?${range}` : null, token)
   const { data } = useData<any>(`/orders/reports/summary?${qs}`, token)
   const { data: adv, error: advError } = useData<any>(has('advanced_reports') ? `/orders/reports/advanced?${qs}` : null, token)
   const m = (n: number) => money(n, currency)
@@ -47,8 +50,9 @@ export default function Reports() {
 
   return (
     <>
-      <PageHeader title="Reports" subtitle="Sales, dishes, payments and trends. Export to Excel for your accountant."
+      <PageHeader title={branch ? `Reports · ${outletName(branch)}` : 'Reports'} subtitle={multiBranch && !branch ? 'Sales, dishes, payments and trends for all branches combined. Pick a branch to see only its numbers.' : 'Sales, dishes, payments and trends. Export to Excel for your accountant.'}
         actions={<div className="flex flex-wrap items-center gap-2">
+          <BranchPicker />
           <Segmented value={preset} onChange={setPreset} size="sm" options={[{ value: 'today', label: 'Today' }, { value: 'yesterday', label: 'Yesterday' }, { value: '7d', label: '7 days' }, { value: '30d', label: '30 days' }, { value: 'month', label: 'This month' }, { value: 'custom', label: 'Custom' }]} />
           {preset === 'custom' && <><Input type="date" className="!h-9 w-auto" value={custom.from} onChange={(e) => setCustom({ ...custom, from: e.target.value })} /><Input type="date" className="!h-9 w-auto" value={custom.to} onChange={(e) => setCustom({ ...custom, to: e.target.value })} /></>}
         </div>} />
@@ -61,6 +65,35 @@ export default function Reports() {
           <Stat label="Tax collected" value={m(data.totals.tax)} hint={`Discounts ${m(data.totals.discount)} · voids ${data.voids.count}`} tone="warning" />
         </> : [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28" />)}
       </div>
+
+      {multiBranch && !branch && (
+        <Card className="mt-6">
+          <CardHeader title="Branches compared" subtitle="Sales per outlet in this period. Click a branch to open its own report." icon={<Store className="size-5" />} />
+          {branches ? (() => {
+            const total = branches.reduce((n, b) => n + b.revenue, 0)
+            const rows = me.outlets.map((o) => ({ outlet: o, ...(branches.find((b) => b.outletId === o.id) ?? { revenue: 0, invoices: 0, avgTicket: 0, discount: 0 }) })).sort((a, b) => b.revenue - a.revenue)
+            return (
+              <div className="grid gap-6 lg:grid-cols-[1fr_1.4fr]">
+                <div className="h-56">
+                  <ResponsiveContainer><BarChart data={rows.map((x) => ({ name: x.outlet.name, revenue: x.revenue }))} layout="vertical" margin={{ left: 0, right: 12 }}><XAxis type="number" hide /><YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 11, fill: 'var(--muted)' }} tickLine={false} axisLine={false} /><Tooltip formatter={(v) => [m(Number(v)), 'Sales']} /><Bar dataKey="revenue" fill="var(--primary)" radius={[0, 6, 6, 0]} /></BarChart></ResponsiveContainer>
+                </div>
+                <Table head={['Branch', 'Sales', 'Share', 'Bills', 'Avg bill', 'Discounts']}>
+                  {rows.map((x) => (
+                    <tr key={x.outlet.id} className="cursor-pointer" onClick={() => setBranch(x.outlet.id)}>
+                      <td className="font-semibold">{x.outlet.name}</td>
+                      <td className="font-bold tabular">{m(x.revenue)}</td>
+                      <td className="tabular text-muted">{total ? Math.round((x.revenue / total) * 100) : 0}%</td>
+                      <td className="tabular">{x.invoices}</td>
+                      <td className="tabular">{m(x.avgTicket)}</td>
+                      <td className="tabular text-muted">{m(x.discount)}</td>
+                    </tr>
+                  ))}
+                </Table>
+              </div>
+            )
+          })() : <Skeleton className="h-40" />}
+        </Card>
+      )}
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
@@ -115,7 +148,7 @@ export default function Reports() {
       </Card>
 
       <Card className="mt-6">
-        <CardHeader title="Export" subtitle={has('accounting_export') ? 'Excel workbooks ready for your accounting software, or CSV.' : 'CSV on every plan. Excel exports come with the Standard plan.'} icon={<FileSpreadsheet className="size-5" />} />
+        <CardHeader title="Export" subtitle={`${has('accounting_export') ? 'Excel workbooks ready for your accounting software, or CSV.' : 'CSV on every plan. Excel exports come with the Standard plan.'}${multiBranch ? (branch ? ` Only ${outletName(branch)}.` : ' All branches.') : ''}`} icon={<FileSpreadsheet className="size-5" />} />
         <div className="grid gap-3 sm:grid-cols-3">
           {[['invoices', 'Invoice register'], ['items', 'Item sales'], ['daily', 'Daily summary']].map(([t, l]) => (
             <div key={t} className="flex items-center justify-between gap-2 rounded-2xl border border-line p-4">

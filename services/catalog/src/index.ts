@@ -310,7 +310,7 @@ async function adminRoutes(app: FastifyInstance) {
 
   app.get('/inventory', admin, async (req) => {
     const mid = merchantId(req)
-    await assertFeature(mid, 'inventory', 'Inventory needs the Inventory Premium add-on.')
+    await assertFeature(req, 'inventory', 'Inventory needs the Inventory Premium add-on.')
     return rowsToCamel(await db.query('SELECT i.id, i.name, i.sku, i.stock, i.low_stock, i.track_stock, i.cost, i.price, c.name AS category_name FROM items i LEFT JOIN categories c ON c.id = i.category_id WHERE i.merchant_id = $1 ORDER BY (i.track_stock AND i.stock <= i.low_stock) DESC, i.name', [mid]))
   })
 

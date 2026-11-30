@@ -207,3 +207,89 @@ body {
 }
 
 @keyframes shake { 0%, 100% { transform: translateX(0) } 20%, 60% { transform: translateX(-8px) } 40%, 80% { transform: translateX(8px) } }
+
+/* =====================================================================================================
+ * Appearance: style (aurora | classic) × mode (light | dark) × accent colour.
+ * Set on <html> by <ThemeRoot appearance={...}>. The accent arrives as an inline --primary; everything
+ * else is derived from it, so any colour the restaurant picks works in both modes.
+ * Aurora is MenuLister's guest-menu style (drifting light blobs, glass cards, gradient accents) brought
+ * to the portals, with a light version as well as the dark one.
+ * ===================================================================================================== */
+
+[data-mode] {
+  --primary-deep: color-mix(in srgb, var(--primary) 82%, #000);
+  --on-primary: #ffffff;
+}
+
+/* Classic light: the warm cream look (also used by the super admin in light mode). */
+[data-style="classic"][data-mode="light"] {
+  --bg: #faf7f2; --surface: #ffffff; --surface-2: color-mix(in srgb, var(--primary) 6%, #fdfbf8); --line: #ece4da;
+  --ink: #1c1917; --muted: #78716c; --faint: #a8a29e;
+  --primary-soft: color-mix(in srgb, var(--primary) 14%, #fff);
+  --success: #16a34a; --success-soft: #dcfce7; --warning: #d97706; --warning-soft: #fef3c7; --danger: #dc2626; --danger-soft: #fee2e2; --info: #2563eb; --info-soft: #dbeafe;
+  --sidebar: #ffffff; --sidebar-ink: #44403c;
+  --shadow: 0 1px 2px #1c19170a, 0 8px 24px -12px #1c19171f;
+  color-scheme: light;
+}
+/* Classic dark for the restaurant admin (the super admin keeps its navy console colours). */
+[data-theme="admin"][data-style="classic"][data-mode="dark"] {
+  --bg: #111214; --surface: #1a1b1f; --surface-2: #232429; --line: #2e3036;
+  --ink: #f4f4f5; --muted: #a1a1aa; --faint: #71717a;
+  --primary-soft: color-mix(in srgb, var(--primary) 22%, #1a1b1f);
+  --success: #22c55e; --success-soft: #0f2a1a; --warning: #f59e0b; --warning-soft: #33250b; --danger: #f87171; --danger-soft: #3a1717; --info: #60a5fa; --info-soft: #132a4a;
+  --sidebar: #0d0e10; --sidebar-ink: #d4d4d8;
+  --shadow: 0 10px 30px -18px #000;
+  color-scheme: dark;
+}
+[data-theme="super"][data-style="classic"][data-mode="dark"] { --primary-soft: color-mix(in srgb, var(--primary) 22%, #111a2e); }
+
+/* Aurora dark: MenuLister's Aurora — night canvas, glass cards, violet/cyan light. */
+[data-style="aurora"][data-mode="dark"] {
+  --bg: #070a14; --surface: #ffffff0d; --surface-2: #ffffff14; --line: #ffffff1a;
+  --ink: #eef1fb; --muted: #a3aac4; --faint: #737b98;
+  --primary-soft: color-mix(in srgb, var(--primary) 24%, #0f1428);
+  --primary-deep: color-mix(in srgb, var(--primary) 58%, #fff);
+  --success: #34d399; --success-soft: #0f2f26; --warning: #fbbf24; --warning-soft: #33280b; --danger: #fb7185; --danger-soft: #3a1720; --info: #67e8f9; --info-soft: #0f2a3a;
+  --sidebar: #0a0e1ccc; --sidebar-ink: #c7cde3;
+  --shadow: 0 18px 40px -26px #000, inset 0 1px 0 #ffffff10;
+  --aurora-a: var(--primary); --aurora-b: #8b5cf6; --aurora-c: #22d3ee; --aurora-opacity: .42; --aurora-blend: screen;
+  --aurora-grid: #ffffff08;
+  color-scheme: dark;
+}
+/* Aurora light: the same drifting light on a pearl canvas with frosted white cards. */
+[data-style="aurora"][data-mode="light"] {
+  --bg: #f6f5fb; --surface: #ffffffb8; --surface-2: #ffffff8c; --line: #1e1b4b14;
+  --ink: #17152b; --muted: #5f5b78; --faint: #9a97b0;
+  --primary-soft: color-mix(in srgb, var(--primary) 14%, #fff);
+  --success: #16a34a; --success-soft: #dcfce7cc; --warning: #d97706; --warning-soft: #fef3c7cc; --danger: #e11d48; --danger-soft: #ffe4eacc; --info: #0891b2; --info-soft: #cffafecc;
+  --sidebar: #ffffffa6; --sidebar-ink: #3b3756;
+  --shadow: 0 1px 1px #1e1b4b08, 0 18px 40px -24px #4c1d9540, inset 0 1px 0 #ffffffcc;
+  --aurora-a: var(--primary); --aurora-b: #a78bfa; --aurora-c: #22d3ee; --aurora-opacity: .32; --aurora-blend: multiply;
+  --aurora-grid: #1e1b4b0a;
+  color-scheme: light;
+}
+
+/* POS presets only apply to the Classic style. */
+[data-theme="pos"][data-style="aurora"][data-preset] { --primary-soft: color-mix(in srgb, var(--primary) 22%, transparent); }
+
+/* Glass surfaces */
+[data-style="aurora"] .shadow-card,
+[data-style="aurora"] .bg-sidebar,
+[data-style="aurora"] .glass { -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
+[data-style="aurora"] .shadow-card { background-image: linear-gradient(160deg, color-mix(in srgb, var(--surface) 100%, transparent), transparent); }
+[data-style="aurora"][data-mode="dark"] .shadow-card { background-image: linear-gradient(160deg, #161c34cc, #0c1124b3); }
+[data-style="aurora"] .text-gradient { background: linear-gradient(115deg, var(--primary) 0%, var(--aurora-b) 55%, var(--aurora-c) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+[data-style="aurora"] h1.font-display { background: linear-gradient(115deg, var(--ink) 30%, color-mix(in srgb, var(--primary) 70%, var(--ink)) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* Living background (fixed behind the page). */
+.rp-aurora { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.rp-aurora i { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; filter: blur(70px); opacity: var(--aurora-opacity, .4); mix-blend-mode: var(--aurora-blend, screen); will-change: transform; }
+.rp-aurora i:nth-child(1) { top: -30vmax; left: -25vmax; background: radial-gradient(circle, var(--aurora-a) 0, transparent 65%); animation: rp-au-a 22s ease-in-out infinite alternate; }
+.rp-aurora i:nth-child(2) { top: 10vmax; right: -35vmax; background: radial-gradient(circle, var(--aurora-b) 0, transparent 65%); animation: rp-au-b 28s ease-in-out infinite alternate; }
+.rp-aurora i:nth-child(3) { bottom: -40vmax; left: 5vmax; background: radial-gradient(circle, var(--aurora-c) 0, transparent 65%); opacity: calc(var(--aurora-opacity, .4) * .7); animation: rp-au-c 34s ease-in-out infinite alternate; }
+.rp-aurora::after { content: ""; position: absolute; inset: 0; background-image: linear-gradient(var(--aurora-grid) 1px, transparent 1px), linear-gradient(90deg, var(--aurora-grid) 1px, transparent 1px); background-size: 34px 34px; -webkit-mask-image: radial-gradient(ellipse at 50% 0, #000 0, transparent 70%); mask-image: radial-gradient(ellipse at 50% 0, #000 0, transparent 70%); }
+@keyframes rp-au-a { to { transform: translate(18vmax, 14vmax) scale(1.15) } }
+@keyframes rp-au-b { to { transform: translate(-20vmax, 18vmax) scale(.9) } }
+@keyframes rp-au-c { to { transform: translate(16vmax, -20vmax) scale(1.1) } }
+@media (prefers-reduced-motion: reduce) { .rp-aurora i { animation: none; } }
+[data-style="aurora"] body, html[data-style="aurora"] { background: var(--bg); }

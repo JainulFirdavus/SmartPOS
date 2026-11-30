@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import {
   ADMIN_ROLES, POS_ROLES, STAFF_ROLES,
-  actorName, assertFeature, badRequest, callService, conflict, createService, env, forbidden, getEntitlements, hasFeature, merchantId, migrate,
+  actorName, assertFeature, entitlementsFor, badRequest, callService, conflict, createService, env, forbidden, getEntitlements, hasFeature, merchantId, migrate,
   notFound, parse, publish, randomToken, requireInternal, requireMerchant, round2, rooms, rowsToCamel, toCamel, updateSet, z,
   type Channel, type OrderStatus,
 } from '@rp/common'
@@ -9,7 +9,7 @@ import {
   MIGRATIONS, acceptOrder, billChanged, billDetail, checkoutBill, createOrder, db, getSettings, nextOrderNumber, openBillForTable, orderUpdated,
   orderWithItems, ordersWithItems, releaseStock, resolveLines, scope, setOrderStatus, type LineInput,
 } from './core'
-import { advanced, exportReport, parseRange, summary } from './reports'
+import { advanced, branches, exportReport, parseRange, summary } from './reports'
 
 const pos = { preHandler: requireMerchant({ roles: POS_ROLES }) }
 const cashierRoles = requireMerchant({ roles: ['owner', 'manager', 'cashier'] })
@@ -44,6 +44,19 @@ async function outletOf(req: FastifyRequest) {
   return merchant.outlets[0].id
 }
 
+/**
+ * Which branch an admin view shows. A session bound to an outlet (branch manager, staff on a device, the device itself)
+ * always sees its own branch; anyone else may pick one with ?outletId= or get every branch (null).
+ */
+function branchOf(req: FastifyRequest): string | null {
+  const a = req.auth!
+  if (a.oid) return a.oid
+  const q = (req.query as { outletId?: string })?.outletId
+  if (!q) return null
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(q)) throw badRequest('Unknown outlet')
+  return q
+}
+
 const channelOf = (req: FastifyRequest): Channel => {
   const a = req.auth!
   if (a.typ === 'device') return a.dtype === 'KIOSK' ? 'KIOSK' : a.dtype === 'MOBILE_POS' ? 'MOBILE' : 'POS'
@@ -62,6 +75,12 @@ function settingsOut(s: Record<string, any>) {
 
 /* ---------------- Settings ---------------- */
 
+const appearanceSchema = z.object({
+  style: z.enum(['aurora', 'classic']),
+  mode: z.enum(['light', 'dark', 'system']),
+  accent: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex colour like #f97316'),
+})
+
 async function settingsRoutes(app: FastifyInstance) {
   app.get('/settings', anyScreen, async (req) => settingsOut(await getSettings(merchantId(req))))
 
@@ -72,7 +91,8 @@ async function settingsRoutes(app: FastifyInstance) {
     duitnowQrImage: z.string().max(1_500_000), receiptFooter: z.string().max(200), ticker: z.string().max(400), defaultOrderType: z.enum(['dine_in', 'takeaway']),
     qrAutoAccept: z.boolean(), qrRequireName: z.boolean(), qrAllowTakeaway: z.boolean(), kioskDineIn: z.boolean(), kioskAutoAccept: z.boolean(),
     posTheme: z.enum(['service', 'midnight', 'forest', 'ember', 'pearl', 'sky', 'sunrise']),
-    posLayout: z.object({ view: z.enum(['grid', 'list']), tileSize: z.enum(['sm', 'md', 'lg', 'xl']), showStock: z.boolean(), showImages: z.boolean() }),
+    posLayout: z.object({ view: z.enum(['grid', 'list']), tileSize: z.enum(['sm', 'md', 'lg', 'xl']), showStock: z.boolean(), showImages: z.boolean(), menuPosition: z.enum(['left', 'top', 'bottom']).default('left'), menuSize: z.enum(['sm', 'md', 'lg']).default('md'), cartWidth: z.enum(['sm', 'md', 'lg']).default('md') }),
+    appearance: z.object({ admin: appearanceSchema, pos: appearanceSchema }),
     printer: z.object({ mode: z.enum(['browser', 'network', 'bluetooth', 'usb']), width: z.union([z.literal(58), z.literal(80)]), autoPrint: z.boolean(), openDrawerOnCash: z.boolean(), drawerPin: z.union([z.literal(0), z.literal(1)]), host: z.string().max(255), port: z.number().int().min(1).max(65535), kitchenMode: z.enum(['none', 'network', 'browser']), kitchenHost: z.string().max(255), kitchenPort: z.number().int().min(1).max(65535) }),
     loyalty: z.object({ enabled: z.boolean(), pointsPerCurrency: z.number().min(0).max(100), redeemValue: z.number().min(0).max(100) }),
   }).partial()
@@ -246,7 +266,7 @@ async function posRoutes(app: FastifyInstance) {
       getSettings(mid),
       db.query("SELECT id FROM bills WHERE merchant_id = $1 AND outlet_id = $2 AND status = 'open' ORDER BY opened_at", [mid, oid]),
       ordersWithItems("o.merchant_id = $1 AND o.outlet_id = $2 AND o.status = 'pending'", [mid, oid]),
-      getEntitlements(mid),
+      entitlementsFor(req),
     ])
     const bills = await Promise.all(openBills.map((b) => billDetail(b.id)))
     const shift = await db.maybeOne('SELECT * FROM shifts WHERE merchant_id = $1 AND outlet_id = $2 AND closed_at IS NULL ORDER BY opened_at DESC LIMIT 1', [mid, oid])
@@ -259,7 +279,7 @@ async function posRoutes(app: FastifyInstance) {
     const b = parse(z.object({ type: z.enum(['dine_in', 'takeaway', 'delivery']), tableId: z.string().uuid().nullish(), billId: z.string().uuid().nullish(), lines, note: z.string().max(300).nullish(), customerName: z.string().max(60).nullish(), customerPhone: z.string().max(20).nullish(), guests: z.number().int().min(1).max(99).optional() }), req.body)
     if (b.type === 'dine_in' && !b.tableId && !b.billId) throw badRequest('Choose a table for dine-in orders')
     const channel = channelOf(req)
-    if (channel === 'MOBILE') await assertFeature(mid, 'mobile_pos')
+    if (channel === 'MOBILE') await assertFeature(req, 'mobile_pos')
     const resolved = await resolveLines(mid, channel, b.lines as LineInput[], true)
     const order = await createOrder({ mid, oid: await outletOf(req), channel, type: b.type, tableId: b.tableId, billId: b.billId, lines: resolved, customerName: b.customerName, customerPhone: b.customerPhone, note: b.note, deviceId: req.auth?.typ === 'user' ? req.auth.did : null, createdBy: actorName(req), accept: true, guests: b.guests })
     reply.code(201)
@@ -273,7 +293,7 @@ async function posRoutes(app: FastifyInstance) {
     const channel = channelOf(req)
     const resolved = await resolveLines(mid, channel, b.lines as LineInput[], true)
     const order = await createOrder({ mid, oid: await outletOf(req), channel, type: b.type, tableId: b.type === 'dine_in' ? b.tableId : null, lines: resolved, customerName: b.customerName, note: b.note, deviceId: req.auth?.typ === 'user' ? req.auth.did : null, createdBy: actorName(req), accept: true })
-    const ent = await getEntitlements(mid)
+    const ent = await entitlementsFor(req)
     try {
       const invoice = await checkoutBill(mid, order.billId!, { discount: b.discount, paymentMethod: b.paymentMethod, paid: b.paid, customerPhone: b.customerPhone, customerName: b.customerName, redeemPoints: b.redeemPoints }, userRef(req), hasFeature(ent, 'crm'))
       reply.code(201)
@@ -289,8 +309,7 @@ async function posRoutes(app: FastifyInstance) {
   app.get('/orders', anyScreen, async (req) => {
     const mid = merchantId(req)
     const q = req.query as { status?: string; scope?: string; limit?: string; channel?: string }
-    const a = req.auth!
-    const outlet = a.typ === 'device' ? a.oid : a.oid ?? null
+    const outlet = branchOf(req)
     if (q.scope === 'today' || !q.status) {
       return ordersWithItems(`o.merchant_id = $1 AND ($2::uuid IS NULL OR o.outlet_id = $2) AND o.created_at > now() - interval '24 hours' AND ($3::text IS NULL OR o.channel = $3)`, [mid, outlet, q.channel || null], 'o.created_at DESC')
     }
@@ -302,7 +321,7 @@ async function posRoutes(app: FastifyInstance) {
     const q = req.query as { from?: string; to?: string; channel?: string; status?: string; limit?: string }
     const s = await getSettings(merchantId(req))
     const r = parseRange(q, s.timezone)
-    return ordersWithItems('o.merchant_id = $1 AND o.created_at BETWEEN $2 AND $3 AND ($4::text IS NULL OR o.channel = $4) AND ($5::text IS NULL OR o.status = $5)', [merchantId(req), r.from, r.to, q.channel || null, q.status || null], 'o.created_at DESC LIMIT 500')
+    return ordersWithItems('o.merchant_id = $1 AND o.created_at BETWEEN $2 AND $3 AND ($4::text IS NULL OR o.channel = $4) AND ($5::text IS NULL OR o.status = $5) AND ($6::uuid IS NULL OR o.outlet_id = $6)', [merchantId(req), r.from, r.to, q.channel || null, q.status || null, branchOf(req)], 'o.created_at DESC LIMIT 500')
   })
 
   app.get('/orders/:id', anyScreen, async (req) => {
@@ -395,7 +414,7 @@ async function posRoutes(app: FastifyInstance) {
       if (b.guests !== undefined) await t.query('UPDATE bills SET guests = $2 WHERE id = $1', [bill.id, b.guests])
       if (b.note !== undefined) await t.query('UPDATE bills SET note = $2 WHERE id = $1', [bill.id, b.note])
       if (b.customerPhone) {
-        const ent = await getEntitlements(mid)
+        const ent = await entitlementsFor(req)
         if (hasFeature(ent, 'crm')) {
           const { upsertCustomer } = await import('./core')
           const cid = await upsertCustomer(t, mid, b.customerName ?? '', b.customerPhone)
@@ -424,7 +443,7 @@ async function posRoutes(app: FastifyInstance) {
   app.post('/bills/:id/checkout', { preHandler: cashierRoles }, async (req, reply) => {
     const mid = merchantId(req)
     const b = parse(z.object({ discount: z.number().min(0).optional(), paymentMethod: z.enum(['cash', 'card', 'qr', 'online']), paid: z.number().min(0).optional(), version: z.number().int().optional(), customerPhone: z.string().max(20).nullish(), customerName: z.string().max(60).nullish(), redeemPoints: z.number().int().min(0).optional() }), req.body)
-    const ent = await getEntitlements(mid)
+    const ent = await entitlementsFor(req)
     const invoice = await checkoutBill(mid, id(req), b, userRef(req), hasFeature(ent, 'crm'))
     reply.code(201)
     return invoice
@@ -528,7 +547,7 @@ async function kioskRoutes(app: FastifyInstance) {
   const kiosk = { preHandler: requireMerchant({ roles: POS_ROLES, devices: ['KIOSK'] }) }
   app.post('/kiosk/orders', kiosk, async (req, reply) => {
     const mid = merchantId(req)
-    await assertFeature(mid, 'kiosk')
+    await assertFeature(req, 'kiosk')
     const b = parse(z.object({ type: z.enum(['dine_in', 'takeaway']), lines: z.array(line.omit({ custom: true, name: true, price: true })).min(1).max(60), customerName: z.string().trim().max(40).optional(), tableId: z.string().uuid().nullish() }), req.body)
     const settings = await getSettings(mid)
     if (b.type === 'dine_in' && !settings.kiosk_dine_in) throw badRequest('Dine-in is not available on the kiosk')
@@ -587,8 +606,8 @@ async function invoiceRoutes(app: FastifyInstance) {
     const a = req.auth!
     const recentOnly = a.typ === 'device' || (a.typ === 'user' && !['owner', 'manager', 'super_admin'].includes(a.role))
     return rowsToCamel(await db.query(
-      `SELECT * FROM invoices WHERE merchant_id = $1 AND created_at BETWEEN $2 AND $3 AND ($4::text IS NULL OR number ILIKE '%' || $4 || '%' OR table_name ILIKE '%' || $4 || '%') AND ($5::text IS NULL OR status = $5) ORDER BY created_at DESC LIMIT $6`,
-      [mid, recentOnly ? new Date(Date.now() - 864e5) : r.from, r.to, q.q?.trim() || null, q.status || null, Math.min(Number(q.limit) || 200, 1000)],
+      `SELECT * FROM invoices WHERE merchant_id = $1 AND created_at BETWEEN $2 AND $3 AND ($4::text IS NULL OR number ILIKE '%' || $4 || '%' OR table_name ILIKE '%' || $4 || '%') AND ($5::text IS NULL OR status = $5) AND ($7::uuid IS NULL OR outlet_id = $7) ORDER BY created_at DESC LIMIT $6`,
+      [mid, recentOnly ? new Date(Date.now() - 864e5) : r.from, r.to, q.q?.trim() || null, q.status || null, Math.min(Number(q.limit) || 200, 1000), branchOf(req)],
     ))
   })
 
@@ -656,10 +675,11 @@ async function reportRoutes(app: FastifyInstance) {
     const mid = merchantId(req)
     const s = await getSettings(mid)
     const today = parseRange({}, s.timezone)
+    const outlet = branchOf(req)
     const [sum, live, recent] = await Promise.all([
-      summary(mid, today.from, today.to, today.tz),
-      db.one("SELECT count(*) FILTER (WHERE status = 'pending')::int AS pending, count(*) FILTER (WHERE status IN ('accepted','preparing'))::int AS cooking, count(*) FILTER (WHERE status = 'ready')::int AS ready, count(*) FILTER (WHERE created_at > $2)::int AS today FROM orders WHERE merchant_id = $1 AND created_at > now() - interval '24 hours'", [mid, today.from]),
-      ordersWithItems('o.merchant_id = $1', [mid], 'o.created_at DESC LIMIT 12'),
+      summary(mid, today.from, today.to, today.tz, outlet),
+      db.one("SELECT count(*) FILTER (WHERE status = 'pending')::int AS pending, count(*) FILTER (WHERE status IN ('accepted','preparing'))::int AS cooking, count(*) FILTER (WHERE status = 'ready')::int AS ready, count(*) FILTER (WHERE created_at > $2)::int AS today FROM orders WHERE merchant_id = $1 AND ($3::uuid IS NULL OR outlet_id = $3) AND created_at > now() - interval '24 hours'", [mid, today.from, outlet]),
+      ordersWithItems('o.merchant_id = $1 AND ($2::uuid IS NULL OR o.outlet_id = $2)', [mid, outlet], 'o.created_at DESC LIMIT 12'),
     ])
     return { ...sum, live, recentOrders: recent, currency: s.currency }
   })
@@ -668,25 +688,33 @@ async function reportRoutes(app: FastifyInstance) {
     const mid = merchantId(req)
     const s = await getSettings(mid)
     const r = parseRange(req.query as Record<string, string>, s.timezone)
-    return summary(mid, r.from, r.to, r.tz, (req.query as { outletId?: string }).outletId || null)
+    return summary(mid, r.from, r.to, r.tz, branchOf(req))
+  })
+
+  /** Every branch side by side (sales in the range + live orders and open bills). Defaults to today. */
+  app.get('/reports/branches', admin, async (req) => {
+    const mid = merchantId(req)
+    const s = await getSettings(mid)
+    const r = parseRange(req.query as Record<string, string>, s.timezone)
+    return branches(mid, r.from, r.to, branchOf(req))
   })
 
   app.get('/reports/advanced', admin, async (req) => {
     const mid = merchantId(req)
-    await assertFeature(mid, 'advanced_reports', 'Advanced reports are part of the Premium plan.')
+    await assertFeature(req, 'advanced_reports', 'Advanced reports are part of the Premium plan.')
     const s = await getSettings(mid)
     const r = parseRange(req.query as Record<string, string>, s.timezone)
-    return advanced(mid, r.from, r.to)
+    return advanced(mid, r.from, r.to, branchOf(req))
   })
 
   app.get('/reports/export', admin, async (req, reply) => {
     const mid = merchantId(req)
     const q = req.query as Record<string, string>
     const format = q.format === 'csv' ? 'csv' : 'xlsx'
-    if (format === 'xlsx') await assertFeature(mid, 'accounting_export', 'Excel exports for accounting are part of the Standard plan. CSV is available on every plan.')
+    if (format === 'xlsx') await assertFeature(req, 'accounting_export', 'Excel exports for accounting are part of the Standard plan. CSV is available on every plan.')
     const s = await getSettings(mid)
     const r = parseRange(q, s.timezone)
-    const out = await exportReport(mid, q.type || 'invoices', r.from, r.to, r.tz, s.currency)
+    const out = await exportReport(mid, q.type || 'invoices', r.from, r.to, r.tz, s.currency, branchOf(req))
     const name = `${(q.type || 'invoices')}_${new Intl.DateTimeFormat('en-CA', { timeZone: r.tz }).format(r.from)}_${new Intl.DateTimeFormat('en-CA', { timeZone: r.tz }).format(r.to)}`
     if (format === 'csv') {
       reply.header('content-type', 'text/csv; charset=utf-8').header('content-disposition', `attachment; filename="${name}.csv"`)
@@ -700,13 +728,13 @@ async function reportRoutes(app: FastifyInstance) {
   /* Connect add-on: customers, loyalty, feedback */
   app.get('/customers', admin, async (req) => {
     const mid = merchantId(req)
-    await assertFeature(mid, 'crm', 'Customers & loyalty come with the Connect Premium add-on.')
+    await assertFeature(req, 'crm', 'Customers & loyalty come with the Connect Premium add-on.')
     const q = (req.query as { q?: string }).q?.trim()
     return rowsToCamel(await db.query("SELECT * FROM customers WHERE merchant_id = $1 AND ($2::text IS NULL OR name ILIKE '%' || $2 || '%' OR phone ILIKE '%' || $2 || '%') ORDER BY last_visit_at DESC NULLS LAST LIMIT 500", [mid, q || null]))
   })
   app.get('/customers/lookup', pos, async (req) => {
     const mid = merchantId(req)
-    const ent = await getEntitlements(mid)
+    const ent = await entitlementsFor(req)
     if (!hasFeature(ent, 'crm')) return null
     const phone = String((req.query as { phone?: string }).phone ?? '').replace(/[^\d+]/g, '')
     if (phone.length < 6) return null
@@ -715,7 +743,7 @@ async function reportRoutes(app: FastifyInstance) {
   })
   app.put('/customers/:id', admin, async (req) => {
     const mid = merchantId(req)
-    await assertFeature(mid, 'crm')
+    await assertFeature(req, 'crm')
     const b = parse(z.object({ name: z.string().max(80), email: z.string().email().nullish().or(z.literal('')), notes: z.string().max(500).nullish(), points: z.number().int().min(0) }).partial(), req.body)
     const set = updateSet(b, 3)
     if (!set.count) throw badRequest('Nothing to update')
@@ -725,7 +753,7 @@ async function reportRoutes(app: FastifyInstance) {
   })
   app.get('/feedback', admin, async (req) => {
     const mid = merchantId(req)
-    await assertFeature(mid, 'crm', 'Feedback comes with the Connect Premium add-on.')
+    await assertFeature(req, 'crm', 'Feedback comes with the Connect Premium add-on.')
     const rows = await db.query('SELECT f.*, o.number AS order_number, o.table_name FROM feedback f LEFT JOIN orders o ON o.id = f.order_id WHERE f.merchant_id = $1 ORDER BY f.created_at DESC LIMIT 300', [mid])
     const avg = await db.one('SELECT COALESCE(avg(rating),0) AS avg, count(*)::int AS n FROM feedback WHERE merchant_id = $1', [mid])
     return { items: rowsToCamel(rows), average: round2(avg.avg), count: avg.n }

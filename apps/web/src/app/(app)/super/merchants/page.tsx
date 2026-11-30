@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Building2, LogIn, Plus, Search } from 'lucide-react'
+import { Building2, LogIn, Plus, Search, Users } from 'lucide-react'
 import { Badge, Button, Card, EmptyState, Field, Input, Modal, PageHeader, Segmented, Select, Spinner, Table, useUI } from '@/components/ui'
 import { api } from '@/lib/api'
 import { useData } from '@/lib/hooks'
@@ -23,7 +23,7 @@ export default function Merchants() {
 
   return (
     <>
-      <PageHeader title="Restaurants" subtitle="Every customer account. Open one to change its plan, record payments, manage users or log in as support."
+      <PageHeader title="Restaurants" subtitle="Every customer account. Click a restaurant to manage its plan, payments and users, or log in as support with full access."
         actions={<Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>Restaurant</Button>} />
       <Card padded={false}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-4">
@@ -39,8 +39,8 @@ export default function Merchants() {
                 <td>{m.status === 'suspended' ? <Badge tone="danger">suspended</Badge> : <Badge tone={subTone(m.sub?.effectiveStatus)}>{m.sub?.effectiveStatus?.replace('_', ' ') ?? '—'}</Badge>}</td>
                 <td className="tabular">{m.sub ? money(m.sub.monthlyValue) : '—'}</td>
                 <td className="text-muted">{date(m.sub?.status === 'trial' ? m.sub?.trialEndsAt : m.sub?.currentPeriodEnd)}</td>
-                <td className="text-xs text-muted">{m.outletCount} outlet · {m.userCount} users · {m.deviceCount} devices</td>
-                <td className="text-right"><Button size="sm" variant="secondary" icon={<LogIn className="size-4" />} onClick={async () => { try { await impersonate(token, m.id, router) } catch (e) { toast((e as Error).message, 'error') } }}>Log in as</Button></td>
+                <td className="text-xs text-muted">{m.outletCount} outlet · <Link href={`/super/merchants/${m.id}?tab=users`} className="font-semibold text-primary hover:underline">{m.userCount} users</Link> · {m.deviceCount} devices</td>
+                <td className="whitespace-nowrap text-right"><Link href={`/super/merchants/${m.id}?tab=users`}><Button size="sm" variant="ghost" icon={<Users className="size-4" />}>Users</Button></Link> <Button size="sm" variant="secondary" icon={<LogIn className="size-4" />} onClick={async () => { try { await impersonate(token, m.id, router) } catch (e) { toast((e as Error).message, 'error') } }}>Log in as</Button></td>
               </tr>
             ))}
           </Table>

@@ -2,15 +2,17 @@
 
 import { use, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Ban, CircleCheck, CreditCard, KeyRound, LogIn, Save } from 'lucide-react'
-import { FEATURES, LIMIT_LABELS, ROLE_LABELS, type FeatureKey, type Limits, type Role } from '@rp/common/features'
-import { Badge, Button, Card, CardHeader, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, Textarea, Toggle, useUI } from '@/components/ui'
+import { Ban, CircleCheck, CreditCard, LogIn, Save } from 'lucide-react'
+import { FEATURES, LIMIT_LABELS, type FeatureKey, type Limits } from '@rp/common/features'
+import { Badge, Button, Card, CardHeader, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, Textarea, useUI } from '@/components/ui'
 import { api } from '@/lib/api'
 import { useData } from '@/lib/hooks'
 import { ago, date, dateTime, money } from '@/lib/format'
 import { impersonate, subTone, useSuper } from '../../session'
+import { MerchantUsers } from './users'
 
 type Tab = 'subscription' | 'users' | 'devices' | 'activity'
+const TABS: Tab[] = ['subscription', 'users', 'devices', 'activity']
 
 export default function MerchantDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
@@ -20,7 +22,13 @@ export default function MerchantDetail({ params }: { params: Promise<{ id: strin
   const { data: m, reload } = useData<any>(`/identity/super/merchants/${id}`, token)
   const { data: s, reload: reloadSub } = useData<any>(`/billing/super/subscriptions/${id}`, token)
   const { data: catalog } = useData<any>('/billing/super/catalog', token)
-  const [tab, setTab] = useState<Tab>('subscription')
+  const [tab, setTabState] = useState<Tab>('subscription')
+  // ?tab=users opens straight on a tab (e.g. from the restaurants list); switching tabs keeps the URL in sync.
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab') as Tab | null
+    if (t && TABS.includes(t)) setTabState(t)
+  }, [])
+  const setTab = (t: Tab) => { setTabState(t); router.replace(`/super/merchants/${id}${t === 'subscription' ? '' : `?tab=${t}`}`, { scroll: false }) }
   const [paying, setPaying] = useState(false)
   const [notes, setNotes] = useState('')
   useEffect(() => { if (m) setNotes(m.merchant.notes ?? '') }, [m])
@@ -52,7 +60,7 @@ export default function MerchantDetail({ params }: { params: Promise<{ id: strin
       </div>
       <Tabs value={tab} onChange={setTab} tabs={[{ value: 'subscription', label: 'Subscription & features' }, { value: 'users', label: 'Users', count: m.users.length }, { value: 'devices', label: 'Devices & outlets', count: m.devices.length }, { value: 'activity', label: 'Activity' }]} />
       {tab === 'subscription' && <SubscriptionEditor id={id} data={s} catalog={catalog} onSaved={() => { void reloadSub() }} />}
-      {tab === 'users' && <Card padded={false}><Table head={['User', 'Role', 'Sign-in', 'Last login', '']}>{m.users.map((u: any) => <UserRow key={u.id} u={u} token={token} onChanged={() => void reload()} />)}</Table></Card>}
+      {tab === 'users' && <MerchantUsers merchantId={id} outlets={m.outlets} token={token} onChanged={() => void reload()} />}
       {tab === 'devices' && <div className="grid gap-6">
         <Card padded={false}><Table head={['Device', 'Type', 'Outlet', 'Last seen', 'Status']}>{m.devices.map((d: any) => <tr key={d.id}><td className="font-semibold">{d.name}</td><td>{d.type}</td><td>{d.outletName}</td><td className="text-muted">{d.lastSeenAt ? ago(d.lastSeenAt) : 'never'}</td><td><Badge tone={d.isActive ? 'success' : 'neutral'}>{d.isActive ? 'active' : 'off'}</Badge></td></tr>)}</Table></Card>
         <Card><CardHeader title="Outlets" />{m.outlets.map((o: any) => <div key={o.id} className="flex justify-between border-b border-line py-2 text-sm last:border-0"><span className="font-semibold">{o.name}</span><span className="text-muted">{o.address ?? '—'}</span></div>)}</Card>
@@ -135,27 +143,6 @@ function SubscriptionEditor({ id, data, catalog, onSaved }: { id: string; data: 
         <div className="mt-2 grid gap-1 text-sm">{data.payments.length ? data.payments.map((p: any) => <div key={p.id} className="flex justify-between border-b border-line py-1.5"><span>{date(p.paidAt)} · {p.method.replace('_', ' ')}{p.reference ? ` · ${p.reference}` : ''}</span><b>{money(p.amount, p.currency)}</b></div>) : <span className="text-muted">No payments yet</span>}</div>
       </Card>
     </div>
-  )
-}
-
-function UserRow({ u, token, onChanged }: { u: any; token: string; onChanged: () => void }) {
-  const { toast } = useUI()
-  const [reset, setReset] = useState(false)
-  const [pw, setPw] = useState('')
-  return (
-    <tr>
-      <td><div className="font-semibold">{u.name}</div><div className="text-xs text-muted">{u.email ?? '—'}</div></td>
-      <td><Badge>{ROLE_LABELS[u.role as Role]}</Badge></td>
-      <td className="text-sm">{u.hasPin ? 'PIN ' : ''}{u.hasPassword ? 'Password' : ''}</td>
-      <td className="text-muted">{u.lastLoginAt ? ago(u.lastLoginAt) : 'never'}</td>
-      <td className="whitespace-nowrap text-right">
-        <Toggle checked={u.isActive} onChange={async (v) => { try { await api(`/identity/super/users/${u.id}`, { method: 'PATCH', body: { isActive: v }, token }); onChanged() } catch (e) { toast((e as Error).message, 'error') } }} />
-        {u.hasPassword && <Button size="xs" variant="ghost" icon={<KeyRound className="size-3.5" />} onClick={() => setReset(true)}>Reset password</Button>}
-        <Modal open={reset} onClose={() => setReset(false)} size="sm" title={`New password for ${u.name}`} footer={<Button disabled={pw.length < 8} onClick={async () => { try { await api(`/identity/super/users/${u.id}`, { method: 'PATCH', body: { password: pw }, token }); toast('Password changed'); setReset(false); setPw('') } catch (e) { toast((e as Error).message, 'error') } }}>Save</Button>}>
-          <Field label="New password" hint="At least 8 characters"><Input value={pw} onChange={(e) => setPw(e.target.value)} autoFocus /></Field>
-        </Modal>
-      </td>
-    </tr>
   )
 }
 

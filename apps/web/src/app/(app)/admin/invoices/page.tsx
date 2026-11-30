@@ -10,34 +10,37 @@ import { dateTime, money } from '@/lib/format'
 import { PAYMENT_LABEL } from '@/lib/orders'
 import { printBrowser } from '@/lib/printing'
 import { useAdmin, useAdminEvents } from '../session'
+import { BranchPicker, withBranch } from '../branch'
 
 const RANGES = { today: 0, '7d': 7, '30d': 30 } as const
 
 export default function InvoicesPage() {
-  const { token, currency } = useAdmin()
+  const { token, currency, branch, branchQs, multiBranch, outletName } = useAdmin()
+  const showBranch = multiBranch && !branch
   const [range, setRange] = useState<keyof typeof RANGES>('today')
   const [q, setQ] = useState('')
   const from = new Date()
   from.setHours(0, 0, 0, 0)
   from.setDate(from.getDate() - RANGES[range])
-  const { data, loading, reload } = useData<InvoiceView[]>(`/orders/invoices?from=${encodeURIComponent(from.toISOString())}&q=${encodeURIComponent(q)}`, token)
+  const { data, loading, reload } = useData<(InvoiceView & { outletId?: string })[]>(withBranch(`/orders/invoices?from=${encodeURIComponent(from.toISOString())}&q=${encodeURIComponent(q)}`, branchQs), token)
   useAdminEvents(['invoice.*'], useCallback(() => void reload(), [reload]))
   const [open, setOpen] = useState<string | null>(null)
   const paid = (data ?? []).filter((i) => i.status === 'paid')
   return (
     <>
       <PageHeader title="Invoices" subtitle="Every paid bill with its receipt. Managers can void a bill with a reason — it is kept in the audit trail."
-        actions={<Segmented value={range} onChange={setRange} size="sm" options={[{ value: 'today', label: 'Today' }, { value: '7d', label: '7 days' }, { value: '30d', label: '30 days' }]} />} />
+        actions={<><BranchPicker /><Segmented value={range} onChange={setRange} size="sm" options={[{ value: 'today', label: 'Today' }, { value: '7d', label: '7 days' }, { value: '30d', label: '30 days' }]} /></>} />
       <Card padded={false}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-4">
           <div className="text-sm"><b>{paid.length}</b> paid · <b>{money(paid.reduce((s, i) => s + Number(i.total), 0), currency)}</b></div>
           <div className="relative w-full sm:w-72"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><Input className="pl-9" placeholder="Invoice # or table" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         </div>
         {loading && !data ? <Spinner /> : data?.length ? (
-          <Table head={['Invoice', 'Date', 'Type', 'Cashier', 'Payment', 'Total', 'Status']}>
+          <Table head={['Invoice', ...(showBranch ? ['Branch'] : []), 'Date', 'Type', 'Cashier', 'Payment', 'Total', 'Status']}>
             {data.map((i) => (
               <tr key={i.id} className="cursor-pointer" onClick={() => setOpen(i.id)}>
                 <td className="font-semibold">{i.number}</td>
+                {showBranch && <td>{outletName(i.outletId)}</td>}
                 <td className="whitespace-nowrap text-muted">{dateTime(i.createdAt)}</td>
                 <td>{i.orderType === 'dine_in' ? `Dine-in ${i.tableName ?? ''}` : i.orderType === 'delivery' ? 'Delivery' : 'Takeaway'}</td>
                 <td>{i.cashierName}</td>

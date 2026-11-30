@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import {
   ADMIN_ROLES, DEVICE_TYPES, POS_ROLES, STAFF_ROLES,
   assertFeature, assertLimit, badRequest, callService, conflict, createService, forbidden, merchantId, migrate, notFound,
@@ -115,6 +115,94 @@ async function authRoutes(app: FastifyInstance) {
   })
 }
 
+/* ---- Staff (shared by the restaurant admin portal and super admin → restaurant → Users) ---- */
+
+const staffBody = z.object({
+  name: z.string().trim().min(2).max(60),
+  email: email.optional().or(z.literal('').transform(() => undefined)),
+  phone: z.string().max(30).optional(),
+  password: password.optional().or(z.literal('').transform(() => undefined)),
+  pin: pin.optional().or(z.literal('').transform(() => undefined)),
+  role: z.enum(['owner', 'manager', 'cashier', 'waiter', 'kitchen']),
+  outletId: z.string().uuid().nullish(),
+  color: z.string().max(20).optional(),
+  isActive: z.boolean().optional(),
+})
+
+async function checkPinFree(mid: string, value: string, exceptId?: string) {
+  const clash = await db.maybeOne('SELECT id FROM users WHERE merchant_id = $1 AND pin_lookup = $2 AND id <> $3', [mid, pinLookup(mid, value), exceptId ?? '00000000-0000-0000-0000-000000000000'])
+  if (clash) throw conflict('Another staff member already uses this PIN')
+}
+
+async function checkEmailFree(value: string, exceptId?: string) {
+  const clash = await db.maybeOne('SELECT id FROM users WHERE lower(email) = lower($1) AND id <> $2', [value, exceptId ?? '00000000-0000-0000-0000-000000000000'])
+  if (clash) throw conflict('Another account already uses this email')
+}
+
+async function checkOutlet(mid: string, outletId: string | null | undefined) {
+  if (!outletId) return
+  const o = await db.maybeOne('SELECT id FROM outlets WHERE id = $1 AND merchant_id = $2', [outletId, mid])
+  if (!o) throw notFound('Outlet not found')
+}
+
+/** Super admins (and their support sessions) may manage owners and skip the plan's staff limit. */
+const isPlatform = (req: FastifyRequest) => req.auth?.typ === 'user' && (req.auth.role === 'super_admin' || !!req.auth.imp)
+
+async function createStaff(req: FastifyRequest, mid: string, input: unknown) {
+  const body = parse(staffBody, input)
+  const a = req.auth!
+  if (body.role === 'owner' && a.typ === 'user' && a.role !== 'owner' && a.role !== 'super_admin') throw forbidden('Only an owner can add another owner')
+  if (!body.pin && !body.password) throw badRequest('Give the staff member a POS PIN, a password (for the admin portal), or both')
+  if (body.password && !body.email) throw badRequest('An email is needed to sign in with a password')
+  if (!isPlatform(req)) {
+    const used = (await db.one<{ n: number }>('SELECT count(*)::int AS n FROM users WHERE merchant_id = $1 AND is_active', [mid])).n
+    await assertLimit(mid, 'staff', used, 'staff accounts')
+  }
+  await checkOutlet(mid, body.outletId)
+  if (body.email) await checkEmailFree(body.email)
+  if (body.pin) await checkPinFree(mid, body.pin)
+  const row = await db.one<UserRow>(
+    'INSERT INTO users (merchant_id, outlet_id, name, email, phone, password_hash, pin_hash, pin_lookup, role, color) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',
+    [mid, body.outletId ?? null, body.name, body.email ?? null, body.phone ?? null, body.password ? await hashSecret(body.password) : null, body.pin ? await hashSecret(body.pin) : null, body.pin ? pinLookup(mid, body.pin) : null, body.role, body.color ?? '#f97316'],
+  )
+  await audit(req, 'staff.created', { merchantId: mid, target: `${body.name} (${body.role})` })
+  return publicUser(row)
+}
+
+async function updateStaff(req: FastifyRequest, mid: string, id: string, input: unknown) {
+  const body = parse(staffBody.partial(), input)
+  const current = await db.maybeOne<UserRow>('SELECT * FROM users WHERE id = $1 AND merchant_id = $2', [id, mid])
+  if (!current) throw notFound('Staff member not found')
+  const a = req.auth!
+  if ((current.role === 'owner' || body.role === 'owner') && a.typ === 'user' && a.role !== 'owner' && a.role !== 'super_admin') throw forbidden('Only an owner can change an owner')
+  if (current.role === 'owner' && (body.isActive === false || (body.role && body.role !== 'owner'))) {
+    const owners = (await db.one<{ n: number }>("SELECT count(*)::int AS n FROM users WHERE merchant_id = $1 AND role = 'owner' AND is_active", [mid])).n
+    if (owners <= 1) throw badRequest('A restaurant needs at least one active owner')
+  }
+  if (body.password && !(body.email ?? current.email)) throw badRequest('An email is needed to sign in with a password')
+  await checkOutlet(mid, body.outletId)
+  if (body.email && body.email !== current.email?.toLowerCase()) await checkEmailFree(body.email, id)
+  if (body.pin) await checkPinFree(mid, body.pin, id)
+  const { password: pw, pin: p, ...rest } = body
+  const data: Record<string, unknown> = { ...rest }
+  if (pw) data.passwordHash = await hashSecret(pw)
+  if (p) Object.assign(data, { pinHash: await hashSecret(p), pinLookup: pinLookup(mid, p) })
+  const set = updateSet(data, 3)
+  if (!set.count) return publicUser(current)
+  const row = await db.one<UserRow>(`UPDATE users SET ${set.sql}, updated_at = now() WHERE id = $1 AND merchant_id = $2 RETURNING *`, [id, mid, ...set.values])
+  await audit(req, 'staff.updated', { merchantId: mid, target: row.name, meta: { ...rest, passwordChanged: !!pw, pinChanged: !!p } })
+  return publicUser(row)
+}
+
+async function deleteStaff(req: FastifyRequest, mid: string, id: string) {
+  const current = await db.maybeOne<UserRow>('SELECT * FROM users WHERE id = $1 AND merchant_id = $2', [id, mid])
+  if (!current) throw notFound('Staff member not found')
+  if (current.role === 'owner') throw badRequest('Owners cannot be deleted. Change their role first.')
+  await db.query('DELETE FROM users WHERE id = $1', [id])
+  await audit(req, 'staff.deleted', { merchantId: mid, target: current.name })
+  return { ok: true }
+}
+
 async function merchantRoutes(app: FastifyInstance) {
   const admin = { preHandler: requireMerchant({ roles: ADMIN_ROLES }) }
   const owner = { preHandler: requireMerchant({ roles: ['owner'] }) }
@@ -139,8 +227,8 @@ async function merchantRoutes(app: FastifyInstance) {
     const mid = merchantId(req)
     const body = parse(z.object({ name: z.string().trim().min(2).max(80), address: z.string().max(300).optional(), phone: z.string().max(30).optional() }), req.body)
     const count = (await db.one<{ n: number }>('SELECT count(*)::int AS n FROM outlets WHERE merchant_id = $1 AND is_active', [mid])).n
-    if (count >= 1) await assertFeature(mid, 'multi_outlet', 'More than one outlet needs the Premium plan.')
-    await assertLimit(mid, 'outlets', count, 'outlets')
+    if (count >= 1) await assertFeature(req, 'multi_outlet', 'More than one outlet needs the Premium plan.')
+    await assertLimit(req, 'outlets', count, 'outlets')
     const row = await db.one('INSERT INTO outlets (merchant_id, name, address, phone) VALUES ($1,$2,$3,$4) RETURNING *', [mid, body.name, body.address ?? null, body.phone ?? null])
     await audit(req, 'outlet.created', { target: body.name })
     reply.code(201)
@@ -159,76 +247,15 @@ async function merchantRoutes(app: FastifyInstance) {
   /* Staff */
   app.get('/staff', admin, async (req) => (await db.query<UserRow>('SELECT * FROM users WHERE merchant_id = $1 ORDER BY role, name', [merchantId(req)])).map(publicUser))
 
-  const staffBody = z.object({
-    name: z.string().trim().min(2).max(60),
-    email: email.optional().or(z.literal('').transform(() => undefined)),
-    phone: z.string().max(30).optional(),
-    password: password.optional().or(z.literal('').transform(() => undefined)),
-    pin: pin.optional().or(z.literal('').transform(() => undefined)),
-    role: z.enum(['owner', 'manager', 'cashier', 'waiter', 'kitchen']),
-    outletId: z.string().uuid().nullish(),
-    color: z.string().max(20).optional(),
-    isActive: z.boolean().optional(),
-  })
-
-  async function checkPinFree(mid: string, value: string, exceptId?: string) {
-    const clash = await db.maybeOne('SELECT id FROM users WHERE merchant_id = $1 AND pin_lookup = $2 AND id <> $3', [mid, pinLookup(mid, value), exceptId ?? '00000000-0000-0000-0000-000000000000'])
-    if (clash) throw conflict('Another staff member already uses this PIN')
-  }
-
   app.post('/staff', admin, async (req, reply) => {
-    const mid = merchantId(req)
-    const body = parse(staffBody, req.body)
-    const a = req.auth!
-    if (body.role === 'owner' && a.typ === 'user' && a.role !== 'owner' && a.role !== 'super_admin') throw forbidden('Only an owner can add another owner')
-    if (!body.pin && !body.password) throw badRequest('Give the staff member a POS PIN, a password (for the admin portal), or both')
-    if (body.password && !body.email) throw badRequest('An email is needed to sign in with a password')
-    const used = (await db.one<{ n: number }>('SELECT count(*)::int AS n FROM users WHERE merchant_id = $1 AND is_active', [mid])).n
-    await assertLimit(mid, 'staff', used, 'staff accounts')
-    if (body.pin) await checkPinFree(mid, body.pin)
-    const row = await db.one<UserRow>(
-      'INSERT INTO users (merchant_id, outlet_id, name, email, phone, password_hash, pin_hash, pin_lookup, role, color) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',
-      [mid, body.outletId ?? null, body.name, body.email ?? null, body.phone ?? null, body.password ? await hashSecret(body.password) : null, body.pin ? await hashSecret(body.pin) : null, body.pin ? pinLookup(mid, body.pin) : null, body.role, body.color ?? '#f97316'],
-    )
-    await audit(req, 'staff.created', { target: `${body.name} (${body.role})` })
+    const row = await createStaff(req, merchantId(req), req.body)
     reply.code(201)
-    return publicUser(row)
+    return row
   })
 
-  app.put('/staff/:id', admin, async (req) => {
-    const mid = merchantId(req)
-    const id = (req.params as { id: string }).id
-    const body = parse(staffBody.partial(), req.body)
-    const current = await db.maybeOne<UserRow>('SELECT * FROM users WHERE id = $1 AND merchant_id = $2', [id, mid])
-    if (!current) throw notFound('Staff member not found')
-    const a = req.auth!
-    if ((current.role === 'owner' || body.role === 'owner') && a.typ === 'user' && a.role !== 'owner' && a.role !== 'super_admin') throw forbidden('Only an owner can change an owner')
-    if (current.role === 'owner' && (body.isActive === false || (body.role && body.role !== 'owner'))) {
-      const owners = (await db.one<{ n: number }>("SELECT count(*)::int AS n FROM users WHERE merchant_id = $1 AND role = 'owner' AND is_active", [mid])).n
-      if (owners <= 1) throw badRequest('A restaurant needs at least one active owner')
-    }
-    if (body.pin) await checkPinFree(mid, body.pin, id)
-    const { password: pw, pin: p, ...rest } = body
-    const data: Record<string, unknown> = { ...rest }
-    if (pw) data.passwordHash = await hashSecret(pw)
-    if (p) Object.assign(data, { pinHash: await hashSecret(p), pinLookup: pinLookup(mid, p) })
-    const set = updateSet(data, 3)
-    if (!set.count) return publicUser(current)
-    const row = await db.one<UserRow>(`UPDATE users SET ${set.sql}, updated_at = now() WHERE id = $1 AND merchant_id = $2 RETURNING *`, [id, mid, ...set.values])
-    await audit(req, 'staff.updated', { target: row.name, meta: { ...rest, passwordChanged: !!pw, pinChanged: !!p } })
-    return publicUser(row)
-  })
+  app.put('/staff/:id', admin, async (req) => updateStaff(req, merchantId(req), (req.params as { id: string }).id, req.body))
 
-  app.delete('/staff/:id', admin, async (req) => {
-    const mid = merchantId(req)
-    const id = (req.params as { id: string }).id
-    const current = await db.maybeOne<UserRow>('SELECT * FROM users WHERE id = $1 AND merchant_id = $2', [id, mid])
-    if (!current) throw notFound('Staff member not found')
-    if (current.role === 'owner') throw badRequest('Owners cannot be deleted. Change their role first.')
-    await db.query('DELETE FROM users WHERE id = $1', [id])
-    await audit(req, 'staff.deleted', { target: current.name })
-    return { ok: true }
-  })
+  app.delete('/staff/:id', admin, async (req) => deleteStaff(req, merchantId(req), (req.params as { id: string }).id))
 
   /* Devices */
   app.get('/devices', admin, async (req) => {
@@ -246,11 +273,11 @@ async function merchantRoutes(app: FastifyInstance) {
     const outlet = await db.maybeOne('SELECT id FROM outlets WHERE id = $1 AND merchant_id = $2', [body.outletId, mid])
     if (!outlet) throw notFound('Outlet not found')
     const def = DEVICE_TYPES.find((d) => d.type === body.type)!
-    await assertFeature(mid, def.feature, `${def.label} is not included in your plan.`)
+    await assertFeature(req, def.feature, `${def.label} is not included in your plan.`)
     if (def.limit) {
       const usage = await deviceUsage(mid)
       const pending = (await db.one<{ n: number }>("SELECT count(*)::int AS n FROM pairing_codes WHERE merchant_id = $1 AND used_at IS NULL AND expires_at > now() AND type = ANY($2)", [mid, DEVICE_TYPES.filter((d) => d.limit === def.limit).map((d) => d.type)])).n
-      await assertLimit(mid, def.limit, usage[def.limit as keyof typeof usage] + pending, def.label.toLowerCase() + 's')
+      await assertLimit(req, def.limit, usage[def.limit as keyof typeof usage] + pending, def.label.toLowerCase() + 's')
     }
     let code = randomDigits(6)
     for (let i = 0; i < 5 && (await db.maybeOne('SELECT 1 FROM pairing_codes WHERE code = $1', [code])); i++) code = randomDigits(6)
@@ -268,7 +295,7 @@ async function merchantRoutes(app: FastifyInstance) {
       const def = dev && DEVICE_TYPES.find((d) => d.type === dev.type)
       if (dev && !dev.is_active && def?.limit) {
         const usage = await deviceUsage(mid)
-        await assertLimit(mid, def.limit, usage[def.limit as keyof typeof usage], def.label.toLowerCase() + 's')
+        await assertLimit(req, def.limit, usage[def.limit as keyof typeof usage], def.label.toLowerCase() + 's')
       }
     }
     const set = updateSet(body, 3)
@@ -384,7 +411,7 @@ async function superRoutes(app: FastifyInstance) {
     return toCamel(row)
   })
 
-  /** "Log in as": a 2-hour owner token for the merchant, marked with the super admin's id. */
+  /** "Log in as": a 12-hour owner token for the merchant, marked with the super admin's id. */
   app.post('/super/merchants/:id/impersonate', sa, async (req) => {
     const id = (req.params as { id: string }).id
     const a = req.auth!
@@ -393,9 +420,25 @@ async function superRoutes(app: FastifyInstance) {
     if (!merchant) throw notFound('Merchant not found')
     const ownerUser = await db.maybeOne<UserRow>("SELECT * FROM users WHERE merchant_id = $1 AND role = 'owner' AND is_active ORDER BY created_at LIMIT 1", [id])
     await audit(req, 'super.impersonate', { merchantId: id, target: merchant.name })
-    const token = signToken({ typ: 'user', sub: ownerUser?.id ?? a.sub, name: `${a.name} (support)`, role: 'owner', mid: id, oid: null, imp: a.sub }, '2h')
+    const token = signToken({ typ: 'user', sub: ownerUser?.id ?? a.sub, name: `${a.name} (support)`, role: 'owner', mid: id, oid: null, imp: a.sub }, '12h')
     return { token, merchant: toCamel(merchant) }
   })
+
+  /* Users of one restaurant, managed from super admin → Restaurants → (restaurant) → Users */
+  const merchantOf = async (req: FastifyRequest) => {
+    const id = (req.params as { id: string }).id
+    const m = await db.maybeOne<{ id: string }>('SELECT id FROM merchants WHERE id = $1', [id])
+    if (!m) throw notFound('Merchant not found')
+    return m.id
+  }
+  app.get('/super/merchants/:id/users', sa, async (req) => (await db.query<UserRow>('SELECT * FROM users WHERE merchant_id = $1 ORDER BY role, name', [await merchantOf(req)])).map(publicUser))
+  app.post('/super/merchants/:id/users', sa, async (req, reply) => {
+    const row = await createStaff(req, await merchantOf(req), req.body)
+    reply.code(201)
+    return row
+  })
+  app.put('/super/merchants/:id/users/:uid', sa, async (req) => updateStaff(req, await merchantOf(req), (req.params as { uid: string }).uid, req.body))
+  app.delete('/super/merchants/:id/users/:uid', sa, async (req) => deleteStaff(req, await merchantOf(req), (req.params as { uid: string }).uid))
 
   app.get('/super/users', sa, async (req) => {
     const q = (req.query as { q?: string; role?: string })

@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { CHANNEL_LABELS, hasFeature, type Channel, type Entitlements } from '@rp/common/features'
 import { priceBill, round2, type PaymentMethod } from '@rp/common/money'
-import { ThemeRoot } from '@/components/theme'
+import { ThemeRoot, type Appearance } from '@/components/theme'
 import { Badge, Button, EmptyState, IconButton, Modal, Spinner, useUI } from '@/components/ui'
 import type { InvoiceView, StoreView } from '@/components/receipt'
 import { api, setToken } from '@/lib/api'
@@ -276,8 +276,20 @@ export default function Terminal({ token, mode, deviceType, deviceId, onLock }: 
 
   if (!boot || !menu || !settings) return <ThemeRoot theme="pos"><Spinner className="min-h-dvh" label="Opening the register…" /></ThemeRoot>
 
-  const preset = settings.posTheme && settings.posTheme !== 'service' ? settings.posTheme : undefined
+  const posLook = (settings.appearance as { pos?: Appearance } | undefined)?.pos
+  const aurora = posLook?.style === 'aurora'
+  const preset = !aurora && settings.posTheme && settings.posTheme !== 'service' ? settings.posTheme : undefined
   const layout = settings.posLayout ?? {}
+  // POS layout options from the original POS app: category menu position / size, order panel width.
+  const menuPos: 'left' | 'top' | 'bottom' = layout.menuPosition ?? 'left'
+  const RAIL = { sm: 'md:w-24', md: 'md:w-28 xl:w-36', lg: 'md:w-40 xl:w-44' }[(layout.menuSize as 'sm' | 'md' | 'lg') ?? 'md'] ?? 'md:w-28 xl:w-36'
+  const CHIP = { sm: 'px-2.5 py-1.5 text-[11px]', md: 'px-3 py-2 text-xs', lg: 'px-4 py-2.5 text-sm' }[(layout.menuSize as 'sm' | 'md' | 'lg') ?? 'md'] ?? 'px-3 py-2 text-xs'
+  const CART = { sm: 'lg:w-[340px]', md: 'lg:w-[380px] xl:w-[420px]', lg: 'lg:w-[480px]' }[(layout.cartWidth as 'sm' | 'md' | 'lg') ?? 'md'] ?? 'lg:w-[380px] xl:w-[420px]'
+  const chipBar = (where: string) => (
+    <div className={cx('flex gap-2 overflow-x-auto px-3 scrollbar-none', where)}>
+      {[{ id: 'all', name: 'Popular', emoji: '⭐' }, ...menu.categories].map((c) => <button key={c.id} onClick={() => { setCat(c.id); setQ('') }} className={cx('flex shrink-0 items-center gap-1.5 rounded-full font-bold', CHIP, cat === c.id && !q ? 'bg-primary text-on-primary' : 'bg-surface-2')}>{c.emoji} {c.name}</button>)}
+    </div>
+  )
   const contextLabel = bill ? bill.label : tableId ? `Table ${tables.find((t) => t.id === tableId)?.name}` : orderType === 'takeaway' ? 'Takeaway' : orderType === 'delivery' ? 'Delivery' : 'No table'
 
   const cartPanel = (
@@ -340,7 +352,7 @@ export default function Terminal({ token, mode, deviceType, deviceId, onLock }: 
   )
 
   return (
-    <ThemeRoot theme="pos" preset={preset} className="flex h-dvh flex-col overflow-hidden">
+    <ThemeRoot theme="pos" preset={preset} appearance={aurora ? posLook : undefined} className="flex h-dvh flex-col overflow-hidden">
       {/* Top bar */}
       <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-sidebar px-3">
         <span className="hidden items-center gap-2 font-display font-extrabold sm:flex"><Store className="size-5 text-primary" />{menu.restaurant.name}</span>
@@ -366,7 +378,7 @@ export default function Terminal({ token, mode, deviceType, deviceId, onLock }: 
 
       <div className="flex min-h-0 flex-1">
         {/* Categories */}
-        <nav className="hidden w-28 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line bg-sidebar p-2 scroll-thin md:flex xl:w-36">
+        <nav className={cx('hidden shrink-0 flex-col gap-1 overflow-y-auto border-r border-line bg-sidebar p-2 scroll-thin', RAIL, menuPos === 'left' && 'md:flex')}>
           {[{ id: 'all', name: 'Popular', emoji: '⭐' }, ...menu.categories].map((c) => (
             <button key={c.id} onClick={() => { setCat(c.id); setQ('') }} className={cx('flex flex-col items-center gap-1 rounded-2xl px-2 py-3 text-center text-xs font-bold transition', cat === c.id && !q ? 'bg-primary text-on-primary' : 'text-sidebar-ink hover:bg-surface-2')}>
               <span className="text-2xl">{c.emoji}</span><span className="line-clamp-2">{c.name}</span>
@@ -380,9 +392,7 @@ export default function Terminal({ token, mode, deviceType, deviceId, onLock }: 
             <div className="relative flex-1"><Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search dishes or scan SKU" className="h-11 w-full rounded-xl border border-line bg-surface pl-9 pr-3 text-sm outline-none focus:border-primary" /></div>
             <Button variant="secondary" icon={<PackagePlus className="size-4" />} onClick={() => setModal('custom')}><span className="hidden sm:inline">Custom</span></Button>
           </div>
-          <div className="flex gap-2 overflow-x-auto px-3 pb-2 scrollbar-none md:hidden">
-            {[{ id: 'all', name: 'Popular', emoji: '⭐' }, ...menu.categories].map((c) => <button key={c.id} onClick={() => { setCat(c.id); setQ('') }} className={cx('flex shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold', cat === c.id && !q ? 'bg-primary text-on-primary' : 'bg-surface-2')}>{c.emoji} {c.name}</button>)}
-          </div>
+          {chipBar(cx('pb-2', menuPos === 'left' && 'md:hidden', menuPos === 'bottom' && 'md:hidden'))}
           <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-28 scroll-thin lg:pb-3">
             {layout.view === 'list' ? (
               <div className="grid gap-1.5">
@@ -409,10 +419,11 @@ export default function Terminal({ token, mode, deviceType, deviceId, onLock }: 
             )}
             {!items.length && <EmptyState title="No dishes" />}
           </div>
+          {menuPos === 'bottom' && chipBar('hidden border-t border-line bg-sidebar py-2.5 md:flex')}
         </main>
 
         {/* Cart (desktop) */}
-        <aside className="hidden w-[380px] shrink-0 border-l border-line bg-surface lg:block xl:w-[420px]">{cartPanel}</aside>
+        <aside className={cx('hidden shrink-0 border-l border-line bg-surface lg:block', CART)}>{cartPanel}</aside>
       </div>
 
       {/* Cart (mobile POS) */}

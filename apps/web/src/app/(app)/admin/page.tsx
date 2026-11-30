@@ -3,23 +3,25 @@
 import Link from 'next/link'
 import { useCallback } from 'react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ArrowRight, ChefHat, CircleDollarSign, Clock, QrCode, Receipt, ShoppingBag, Users } from 'lucide-react'
+import { ArrowRight, ChefHat, CircleDollarSign, Clock, QrCode, Receipt, ShoppingBag, Store, Users } from 'lucide-react'
 import { CHANNEL_LABELS, ORDER_STATUS_LABELS, type Channel, type OrderStatus } from '@rp/common/features'
-import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, Skeleton, Stat } from '@/components/ui'
+import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, Skeleton, Stat, Table } from '@/components/ui'
 import { useData } from '@/lib/hooks'
 import { ago, money } from '@/lib/format'
 import { statusTone } from '@/lib/orders'
 import { useAdmin, useAdminEvents } from './session'
+import { BranchPicker, withBranch } from './branch'
 
 
 export default function Dashboard() {
-  const { token, me, currency } = useAdmin()
-  const { data, reload } = useData<any>('/orders/dashboard', token)
+  const { token, me, currency, branch, branchQs, multiBranch, outletName, setBranch } = useAdmin()
+  const { data, reload } = useData<any>(withBranch('/orders/dashboard', branchQs), token)
+  const { data: branches, reload: reloadBranches } = useData<any[]>(multiBranch && !branch ? '/orders/reports/branches' : null, token)
   const { data: menu } = useData<any>('/catalog/admin/menu', token)
   const { data: tables } = useData<any[]>('/orders/tables', token)
   const { data: devices } = useData<any>('/identity/devices', token)
   const { data: staff } = useData<any[]>('/identity/staff', token)
-  useAdminEvents(['order.*', 'invoice.*', 'bill.changed'], useCallback(() => void reload(), [reload]))
+  useAdminEvents(['order.*', 'invoice.*', 'bill.changed'], useCallback(() => { void reload(); void reloadBranches() }, [reload, reloadBranches]))
 
   const dishes = menu?.categories?.reduce((n: number, c: any) => n + c.items.length, 0) ?? 0
   const steps = [
@@ -33,8 +35,8 @@ export default function Dashboard() {
   const hello = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening'
   return (
     <>
-      <PageHeader eyebrow={me.merchant.name} title={`${hello}, ${me.user.name.split(' ')[0]}`} subtitle="Here is how today is going. Numbers update live as orders come in."
-        actions={<><Link href="/admin/orders"><Button variant="secondary" icon={<ChefHat className="size-4" />}>Live orders</Button></Link><Link href="/admin/reports"><Button icon={<ArrowRight className="size-4" />}>Reports</Button></Link></>} />
+      <PageHeader eyebrow={branch ? `${me.merchant.name} · ${outletName(branch)}` : me.merchant.name} title={`${hello}, ${me.user.name.split(' ')[0]}`} subtitle={multiBranch && !branch ? 'Here is how today is going across all your branches. Numbers update live as orders come in.' : 'Here is how today is going. Numbers update live as orders come in.'}
+        actions={<><BranchPicker /><Link href="/admin/orders"><Button variant="secondary" icon={<ChefHat className="size-4" />}>Live orders</Button></Link><Link href="/admin/reports"><Button icon={<ArrowRight className="size-4" />}>Reports</Button></Link></>} />
 
       {setupLeft > 0 && (
         <Card className="mb-6 border-primary/30 bg-gradient-to-r from-primary-soft to-surface">
@@ -58,6 +60,32 @@ export default function Dashboard() {
           <Stat label="Waiting & open" value={`${data.live.pending} / ${data.openBills}`} hint="orders to accept / open bills" icon={<Clock className="size-5" />} tone={data.live.pending ? 'warning' : 'primary'} />
         </> : [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28" />)}
       </div>
+
+
+      {multiBranch && !branch && (
+        <Card className="mt-6" padded={false}>
+          <div className="p-5 pb-0"><CardHeader title="Branches today" subtitle="Every outlet side by side. Click a branch to see only its numbers." icon={<Store className="size-5" />} /></div>
+          {branches ? (() => {
+            const top = Math.max(1, ...branches.map((b) => b.revenue))
+            const rows = me.outlets.map((o) => ({ outlet: o, ...(branches.find((b) => b.outletId === o.id) ?? { revenue: 0, invoices: 0, avgTicket: 0, orders: 0, pending: 0, cooking: 0, ready: 0, openBills: 0 }) })).sort((a, b) => b.revenue - a.revenue)
+            return (
+              <Table head={['Branch', 'Sales', 'Bills', 'Avg bill', 'Orders', 'Live now', '']}>
+                {rows.map((r) => (
+                  <tr key={r.outlet.id} className="cursor-pointer" onClick={() => setBranch(r.outlet.id)}>
+                    <td><div className="font-semibold">{r.outlet.name}{!r.outlet.isActive && <Badge tone="neutral" className="ml-2">closed</Badge>}</div><div className="text-xs text-muted">{r.outlet.address ?? '—'}</div></td>
+                    <td className="min-w-40"><div className="font-bold tabular">{money(r.revenue, currency)}</div><div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-primary" style={{ width: `${(r.revenue / top) * 100}%` }} /></div></td>
+                    <td className="tabular">{r.invoices}</td>
+                    <td className="tabular">{money(r.avgTicket, currency)}</td>
+                    <td className="tabular">{r.orders}</td>
+                    <td><div className="flex flex-wrap gap-1.5">{r.pending > 0 && <Badge tone="warning">{r.pending} waiting</Badge>}{r.cooking > 0 && <Badge tone="info">{r.cooking} cooking</Badge>}{r.ready > 0 && <Badge tone="success">{r.ready} ready</Badge>}{r.openBills > 0 && <Badge>{r.openBills} open bills</Badge>}{!r.pending && !r.cooking && !r.ready && !r.openBills && <span className="text-xs text-muted">quiet</span>}</div></td>
+                    <td className="text-right"><ArrowRight className="ml-auto size-4 text-muted" /></td>
+                  </tr>
+                ))}
+              </Table>
+            )
+          })() : <div className="p-5"><Skeleton className="h-24" /></div>}
+        </Card>
+      )}
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
@@ -100,6 +128,7 @@ export default function Dashboard() {
                 <li key={o.id} className="flex items-center gap-4 px-5 py-3 text-sm">
                   <span className="w-14 font-display font-extrabold">#{o.number}</span>
                   <span className="min-w-0 flex-1 truncate text-muted">{o.items.map((i: any) => `${i.qty}× ${i.name}`).join(', ')}</span>
+                  {multiBranch && !branch && <Badge tone="info" className="hidden lg:inline-flex">{outletName(o.outletId)}</Badge>}
                   <Badge tone="neutral" className="hidden sm:inline-flex">{CHANNEL_LABELS[o.channel as Channel]}{o.tableName ? ` · ${o.tableName}` : ''}</Badge>
                   <Badge tone={statusTone(o.status)} dot>{ORDER_STATUS_LABELS[o.status as OrderStatus]}</Badge>
                   <span className="hidden w-20 text-right text-xs text-muted md:block">{ago(o.createdAt)}</span>

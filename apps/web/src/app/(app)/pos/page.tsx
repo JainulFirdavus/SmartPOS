@@ -11,21 +11,26 @@ import { BRAND, cx } from '@/lib/format'
 import Terminal from './terminal'
 
 /**
- * POS entry: the screen must be a paired device (or an owner/manager testing in their browser),
+ * POS entry: the screen must be a paired device (or an owner/manager testing in their browser,
+ * or a super admin in a "log in as" support session),
  * then staff sign in with their PIN. PIN sessions last a shift (14 h) or until "Lock".
  */
 export default function PosPage() {
   const device = useToken('device')
   const staff = useToken('staff')
   const user = useToken('user')
+  const support = useToken('support')
   const [deviceInfo, setDeviceInfo] = useState<{ name: string; merchant: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const dc = claimsOf(device ?? null)
   const sc = claimsOf(staff ?? null)
   const uc = claimsOf(user ?? null)
+  const spc = claimsOf(support ?? null)
   const devicePos = dc && ['POS', 'MOBILE_POS'].includes(dc.dtype)
-  const ownerMode = !devicePos && uc && ['owner', 'manager'].includes(uc.role)
+  // Support session first: a super admin's own user token has no restaurant.
+  const ownerToken = support && spc?.mid ? support : uc && uc.mid && ['owner', 'manager'].includes(uc.role) ? user : null
+  const ownerMode = !devicePos && !!ownerToken
 
   useEffect(() => {
     if (!device || !devicePos) return
@@ -37,7 +42,7 @@ export default function PosPage() {
       })
   }, [device, devicePos])
 
-  if (device === undefined || staff === undefined || user === undefined) return <ThemeRoot theme="pos"><Spinner className="min-h-dvh" /></ThemeRoot>
+  if (device === undefined || staff === undefined || user === undefined || support === undefined) return <ThemeRoot theme="pos"><Spinner className="min-h-dvh" /></ThemeRoot>
 
   if (!devicePos && !ownerMode) {
     return (
@@ -53,7 +58,7 @@ export default function PosPage() {
   }
 
   // Owner/manager testing without a paired device uses their own session.
-  if (ownerMode) return <Terminal token={user!} mode="owner" deviceType="POS" onLock={() => {}} />
+  if (ownerMode) return <Terminal token={ownerToken!} mode="owner" deviceType="POS" onLock={() => {}} />
 
   const staffValid = sc && sc.did === dc!.sub
   if (!staffValid) return <PinPad deviceToken={device!} deviceName={deviceInfo?.name ?? dc!.name} merchant={deviceInfo?.merchant ?? ''} error={error} />

@@ -3,19 +3,29 @@
 import { useEffect, useState } from 'react'
 import { Bluetooth, Printer, Save, Usb } from 'lucide-react'
 import { Button, Card, CardHeader, Field, Input, PageHeader, Segmented, Select, Spinner, Tabs, Textarea, Toggle, useUI } from '@/components/ui'
+import { AppearanceEditor } from '@/components/appearance-editor'
+import { ImageField } from '@/components/image-field'
+import { DEFAULT_APPEARANCE, type Appearance } from '@/components/theme'
 import { api } from '@/lib/api'
 import { useData } from '@/lib/hooks'
 import { bluetoothSupported, connectBluetooth, connectUsb, printTest, usbSupported } from '@/lib/printing'
 import { useAdmin } from '../session'
 
 type S = Record<string, any>
-type Tab = 'business' | 'tax' | 'printer' | 'pos' | 'channels' | 'email'
+type Tab = 'business' | 'appearance' | 'tax' | 'printer' | 'pos' | 'channels' | 'email'
+
+/** Classic POS colour presets (from the original POS app's seller themes). */
+const POS_PRESETS: [string, string, string][] = [['service', '#0f1115', '#f97316'], ['midnight', '#0b1020', '#6366f1'], ['forest', '#08130f', '#10b981'], ['ember', '#160c0a', '#ef4444'], ['pearl', '#f4f4f5', '#f97316'], ['sky', '#eff6ff', '#0284c7'], ['sunrise', '#fffbeb', '#f59e0b']]
 
 export default function SettingsPage() {
-  const { token, me, refresh, has } = useAdmin()
+  const { token, me, refresh, has, previewAppearance } = useAdmin()
   const { toast } = useUI()
   const { data } = useData<S>('/orders/settings', token)
   const { data: mail, reload: reloadMail } = useData<S>('/print/mail', token)
+  const { data: restaurant } = useData<S>('/catalog/restaurant', token)
+  const [logo, setLogo] = useState<string | null>(null)
+  useEffect(() => { if (restaurant) setLogo(restaurant.logoUrl ?? null) }, [restaurant])
+  useEffect(() => () => previewAppearance(null), [previewAppearance])
   const [s, setS] = useState<S | null>(null)
   const [m, setM] = useState<S>({})
   const [biz, setBiz] = useState<S>({})
@@ -37,6 +47,7 @@ export default function SettingsPage() {
       } else if (tab === 'business') {
         await api('/identity/merchant', { method: 'PUT', body: { ...biz, email: biz.email || null }, token })
         await api('/orders/settings', { method: 'PUT', body: { storeName: s.storeName, address: s.address, phone: s.phone, timezone: biz.timezone, currency: s.currency }, token })
+        if (restaurant && logo !== (restaurant.logoUrl ?? null)) await api('/catalog/restaurant', { method: 'PUT', body: { logoUrl: logo }, token })
         await refresh()
       } else {
         const { storeName, address, phone, currency, timezone, ...rest } = s
@@ -63,7 +74,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" subtitle="Applies to every POS, kiosk and display of this restaurant." actions={<Button loading={busy} icon={<Save className="size-4" />} onClick={save}>Save changes</Button>} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'business', label: 'Business' }, { value: 'tax', label: 'Tax & payments' }, { value: 'printer', label: 'Receipts & printers' }, { value: 'pos', label: 'POS screen' }, { value: 'channels', label: 'QR & kiosk' }, { value: 'email', label: 'Daily report email' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'business', label: 'Business' }, { value: 'appearance', label: 'Appearance' }, { value: 'tax', label: 'Tax & payments' }, { value: 'printer', label: 'Receipts & printers' }, { value: 'pos', label: 'POS screen' }, { value: 'channels', label: 'QR & kiosk' }, { value: 'email', label: 'Daily report email' }]} />
 
       {tab === 'business' && <div className="grid gap-6 lg:grid-cols-2">
         <Card><CardHeader title="Company" subtitle="Your account details with us" />
@@ -79,7 +90,13 @@ export default function SettingsPage() {
         </Card>
         <Card><CardHeader title="On receipts" subtitle="Printed at the top of every receipt" />
           <div className="grid gap-4">
-            <Field label="Store name"><Input value={s.storeName} onChange={(e) => set('storeName', e.target.value)} /></Field>
+            <div className="grid grid-cols-[120px_1fr] gap-4">
+              <ImageField token={token} label="Store logo" aspect="aspect-square" value={logo} onChange={setLogo} />
+              <div className="grid content-start gap-4">
+                <Field label="Store name"><Input value={s.storeName} onChange={(e) => set('storeName', e.target.value)} /></Field>
+                <p className="text-xs text-muted">The logo shows on the POS, kiosk, customer display and QR menu.</p>
+              </div>
+            </div>
             <Field label="Address"><Textarea value={s.address} onChange={(e) => set('address', e.target.value)} /></Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Phone"><Input value={s.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
@@ -89,6 +106,30 @@ export default function SettingsPage() {
         </Card>
       </div>}
 
+
+      {tab === 'appearance' && (() => {
+        const look = { admin: { ...DEFAULT_APPEARANCE.admin, ...s.appearance?.admin }, pos: { ...DEFAULT_APPEARANCE.pos, ...s.appearance?.pos } }
+        const setLook = (which: 'admin' | 'pos', a: Appearance) => {
+          set('appearance', { ...look, [which]: a })
+          if (which === 'admin') previewAppearance(a)
+        }
+        return <div className="grid gap-6">
+          <Card><CardHeader title="Admin dashboard" subtitle="How this admin portal looks for owners and managers. You see changes immediately; press Save to keep them. Each person can still flip light/dark for themselves from the sidebar." />
+            <AppearanceEditor portal="admin" value={look.admin} onChange={(a) => setLook('admin', a)} />
+          </Card>
+          <Card><CardHeader title="POS (seller screen)" subtitle="Applied live on every POS and mobile POS of this restaurant." />
+            <AppearanceEditor portal="pos" value={look.pos} onChange={(a) => setLook('pos', a)} extra={look.pos.style === 'classic' && (
+              <div>
+                <div className="mb-2 text-sm font-semibold">Classic colour preset</div>
+                <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">{POS_PRESETS.map(([k, bg, ac]) => (
+                  <button key={k} type="button" onClick={() => set('posTheme', k)} className={`rounded-2xl border-2 p-2 text-left text-xs font-bold capitalize ${s.posTheme === k ? 'border-primary' : 'border-line'}`}><span className="mb-1.5 flex h-10 items-end rounded-xl p-1.5" style={{ background: bg }}><span className="h-3 w-8 rounded-full" style={{ background: ac }} /></span>{k}</button>
+                ))}</div>
+                <p className="mt-2 text-xs text-muted">Classic POS uses these presets. Choose Aurora above for light/dark mode and your own accent colour.</p>
+              </div>
+            )} />
+          </Card>
+        </div>
+      })()}
       {tab === 'tax' && <div className="grid gap-6 lg:grid-cols-2">
         <Card><CardHeader title="Tax & service charge" />
           <div className="grid gap-4 sm:grid-cols-2">
@@ -104,7 +145,10 @@ export default function SettingsPage() {
             <Toggle checked={s.paymentMethods.cash} onChange={(v) => setIn('paymentMethods', 'cash', v)} label="Cash" />
             <Toggle checked={s.paymentMethods.card} onChange={(v) => setIn('paymentMethods', 'card', v)} label="Card (terminal)" />
             <Toggle checked={s.paymentMethods.qr} onChange={(v) => setIn('paymentMethods', 'qr', v)} label="DuitNow QR / e-wallet" description="Shows your QR on the customer display with the amount" />
-            <Field label="DuitNow QR image URL or upload in Menu design" hint="Paste an image link (https://…)"><Input value={s.duitnowQrImage} onChange={(e) => set('duitnowQrImage', e.target.value)} /></Field>
+            <div className="grid grid-cols-[140px_1fr] items-start gap-4">
+              <ImageField token={token} label="Your DuitNow QR" aspect="aspect-square" value={s.duitnowQrImage || null} onChange={(u) => set('duitnowQrImage', u ?? '')} />
+              <p className="pt-7 text-xs text-muted">Upload the DuitNow / e-wallet QR from your bank. The POS and customer display show it with the amount to pay.</p>
+            </div>
             {has('crm') && <div className="grid gap-4 rounded-2xl border border-line p-4">
               <Toggle checked={s.loyalty.enabled} onChange={(v) => setIn('loyalty', 'enabled', v)} label="Loyalty points" />
               <div className="grid grid-cols-2 gap-3"><Field label="Points per RM 1"><Input type="number" step="0.1" value={s.loyalty.pointsPerCurrency} onChange={(e) => setIn('loyalty', 'pointsPerCurrency', e.target.value)} /></Field><Field label="RM value of 1 point"><Input type="number" step="0.01" value={s.loyalty.redeemValue} onChange={(e) => setIn('loyalty', 'redeemValue', e.target.value)} /></Field></div>
@@ -121,6 +165,7 @@ export default function SettingsPage() {
             <Field label="Paper width"><Segmented value={String(s.printer.width)} onChange={(v) => setIn('printer', 'width', Number(v))} options={[{ value: '80', label: '80 mm' }, { value: '58', label: '58 mm' }]} /></Field>
             <Toggle checked={s.printer.autoPrint} onChange={(v) => setIn('printer', 'autoPrint', v)} label="Print a receipt after every payment" />
             <Toggle checked={s.printer.openDrawerOnCash} onChange={(v) => setIn('printer', 'openDrawerOnCash', v)} label="Open the cash drawer on cash payments" description="The drawer plugs into the printer’s DK port" />
+            <Field label="Drawer connector" hint="Most drawers use pin 2. Try pin 5 if the drawer does not open."><Segmented value={String(s.printer.drawerPin)} onChange={(v) => setIn('printer', 'drawerPin', Number(v))} options={[{ value: '0', label: 'Pin 2 (standard)' }, { value: '1', label: 'Pin 5' }]} /></Field>
             <Field label="Receipt footer"><Input value={s.receiptFooter} onChange={(e) => set('receiptFooter', e.target.value)} /></Field>
             <div className="flex flex-wrap gap-2">
               {s.printer.mode === 'network' && <Button variant="secondary" onClick={() => testNetwork('receipt')}>Send test page</Button>}
@@ -144,11 +189,12 @@ export default function SettingsPage() {
       {tab === 'pos' && <div className="grid gap-6 lg:grid-cols-2">
         <Card><CardHeader title="POS look" subtitle="Applied live on every POS" />
           <div className="grid gap-4">
-            <Field label="Theme"><div className="grid grid-cols-4 gap-2">{[['service', '#0f1115', '#f97316'], ['midnight', '#0b1020', '#6366f1'], ['forest', '#08130f', '#10b981'], ['ember', '#160c0a', '#ef4444'], ['pearl', '#f4f4f5', '#f97316'], ['sky', '#eff6ff', '#0284c7'], ['sunrise', '#fffbeb', '#f59e0b']].map(([k, bg, ac]) => (
-              <button key={k} type="button" onClick={() => set('posTheme', k)} className={`rounded-2xl border-2 p-2 text-left text-xs font-bold capitalize ${s.posTheme === k ? 'border-primary' : 'border-line'}`}><span className="mb-1.5 flex h-10 items-end rounded-xl p-1.5" style={{ background: bg }}><span className="h-3 w-8 rounded-full" style={{ background: ac }} /></span>{k}</button>
-            ))}</div></Field>
-            <Field label="Menu view"><Segmented value={s.posLayout.view} onChange={(v) => setIn('posLayout', 'view', v)} options={[{ value: 'grid', label: 'Tiles' }, { value: 'list', label: 'List' }]} /></Field>
-            <Field label="Tile size"><Segmented value={s.posLayout.tileSize} onChange={(v) => setIn('posLayout', 'tileSize', v)} options={[{ value: 'sm', label: 'S' }, { value: 'md', label: 'M' }, { value: 'lg', label: 'L' }, { value: 'xl', label: 'XL' }]} /></Field>
+            <p className="text-sm text-muted">Colours and Aurora / Classic style for the POS are in <button type="button" className="font-bold text-primary" onClick={() => setTab('appearance')}>Appearance</button>.</p>
+            <Field label="Product view"><Segmented value={s.posLayout.view} onChange={(v) => setIn('posLayout', 'view', v)} options={[{ value: 'grid', label: 'Grid' }, { value: 'list', label: 'List' }]} /></Field>
+            <Field label="Product size"><Segmented value={s.posLayout.tileSize} onChange={(v) => setIn('posLayout', 'tileSize', v)} options={[{ value: 'sm', label: 'Small' }, { value: 'md', label: 'Medium' }, { value: 'lg', label: 'Large' }, { value: 'xl', label: 'Extra large' }]} /></Field>
+            <Field label="Category menu position"><Segmented value={s.posLayout.menuPosition ?? 'left'} onChange={(v) => setIn('posLayout', 'menuPosition', v)} options={[{ value: 'left', label: 'Side' }, { value: 'top', label: 'Top' }, { value: 'bottom', label: 'Bottom' }]} /></Field>
+            <Field label="Category menu size"><Segmented value={s.posLayout.menuSize ?? 'md'} onChange={(v) => setIn('posLayout', 'menuSize', v)} options={[{ value: 'sm', label: 'Small' }, { value: 'md', label: 'Medium' }, { value: 'lg', label: 'Large' }]} /></Field>
+            <Field label="Order panel width"><Segmented value={s.posLayout.cartWidth ?? 'md'} onChange={(v) => setIn('posLayout', 'cartWidth', v)} options={[{ value: 'sm', label: 'Narrow' }, { value: 'md', label: 'Normal' }, { value: 'lg', label: 'Wide' }]} /></Field>
             <Toggle checked={s.posLayout.showImages} onChange={(v) => setIn('posLayout', 'showImages', v)} label="Show dish photos" />
             <Toggle checked={s.posLayout.showStock} onChange={(v) => setIn('posLayout', 'showStock', v)} label="Show stock left" />
             <Field label="New orders start as"><Segmented value={s.defaultOrderType} onChange={(v) => set('defaultOrderType', v)} options={[{ value: 'dine_in', label: 'Dine-in' }, { value: 'takeaway', label: 'Takeaway' }]} /></Field>

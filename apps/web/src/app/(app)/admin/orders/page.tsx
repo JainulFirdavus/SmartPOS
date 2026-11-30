@@ -8,8 +8,9 @@ import { api } from '@/lib/api'
 import { useData } from '@/lib/hooks'
 import { cx, minutesSince, money, time } from '@/lib/format'
 import { useAdmin, useAdminEvents } from '../session'
+import { BranchPicker, withBranch } from '../branch'
 
-type Order = { id: string; number: string; channel: Channel; type: OrderType; status: string; tableName: string | null; customerName: string | null; note: string | null; subtotal: number; createdAt: string; items: { id: string; name: string; qty: number; modifiers: { name: string }[]; note: string | null; kdsDone: boolean }[] }
+type Order = { id: string; outletId: string; number: string; channel: Channel; type: OrderType; status: string; tableName: string | null; customerName: string | null; note: string | null; subtotal: number; createdAt: string; items: { id: string; name: string; qty: number; modifiers: { name: string }[]; note: string | null; kdsDone: boolean }[] }
 
 const COLUMNS = [
   { key: 'waiting', title: 'Waiting', statuses: ['pending'], icon: Inbox, tone: 'warning' as const },
@@ -19,10 +20,11 @@ const COLUMNS = [
 ]
 
 export default function LiveOrders() {
-  const { token, currency } = useAdmin()
+  const { token, currency, branch, branchQs, multiBranch, outletName } = useAdmin()
   const { toast } = useUI()
   const [channel, setChannel] = useState<'ALL' | Channel>('ALL')
-  const { data, loading, reload } = useData<Order[]>('/orders/orders?scope=today', token, { interval: 30000 })
+  const { data, loading, reload } = useData<Order[]>(withBranch('/orders/orders?scope=today', branchQs), token, { interval: 30000 })
+  const showBranch = multiBranch && !branch
   useAdminEvents(['order.*'], useCallback(() => void reload(), [reload]))
 
   const act = async (o: Order, action: 'accept' | 'reject' | 'preparing' | 'ready' | 'served') => {
@@ -40,7 +42,7 @@ export default function LiveOrders() {
   return (
     <>
       <PageHeader title="Live orders" subtitle="Every order from the POS, QR tables and kiosk in the last 24 hours. Updates instantly."
-        actions={<Segmented value={channel} onChange={setChannel} size="sm" options={[{ value: 'ALL', label: 'All' }, { value: 'QR', label: 'QR' }, { value: 'POS', label: 'POS' }, { value: 'KIOSK', label: 'Kiosk' }, { value: 'MOBILE', label: 'Mobile' }]} />} />
+        actions={<><BranchPicker /><Segmented value={channel} onChange={setChannel} size="sm" options={[{ value: 'ALL', label: 'All' }, { value: 'QR', label: 'QR' }, { value: 'POS', label: 'POS' }, { value: 'KIOSK', label: 'Kiosk' }, { value: 'MOBILE', label: 'Mobile' }]} /></>} />
       {loading && !data ? <Spinner /> : (
         <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-4">
           {COLUMNS.map((col) => {
@@ -57,6 +59,7 @@ export default function LiveOrders() {
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="font-display text-xl font-extrabold">#{o.number}</div>
+                          {showBranch && <div className="mt-1"><Badge tone="info">{outletName(o.outletId)}</Badge></div>}
                           <div className="mt-0.5 text-xs text-muted">{CHANNEL_LABELS[o.channel]} · {o.tableName ? `Table ${o.tableName}` : ORDER_TYPE_LABELS[o.type]}{o.customerName ? ` · ${o.customerName}` : ''}</div>
                         </div>
                         <div className="text-right text-xs text-muted"><div className="flex items-center gap-1"><Clock className="size-3" />{time(o.createdAt)}</div><div className={cx('font-bold', minutesSince(o.createdAt) > 20 && col.key === 'kitchen' && 'text-danger')}>{minutesSince(o.createdAt)} min</div></div>
