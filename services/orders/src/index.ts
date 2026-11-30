@@ -111,7 +111,7 @@ async function settingsRoutes(app: FastifyInstance) {
     qrAutoAccept: z.boolean(), qrRequireName: z.boolean(), qrAllowTakeaway: z.boolean(), kioskDineIn: z.boolean(), kioskAutoAccept: z.boolean(),
     kioskQuickNotes: z.array(z.string().trim().min(1).max(40)).max(16),
     kioskLayout: z.object({
-      theme: z.object({ style: z.enum(['classic', 'aurora']), mode: z.enum(['light', 'dark']), accent: z.union([hex, z.literal('')]) }),
+      theme: z.object({ style: z.enum(['classic', 'aurora']), mode: z.enum(['light', 'dark']), accent: z.union([hex, z.literal('')]) }).partial(),
       font: z.enum(['brand', 'modern', 'rounded', 'elegant', 'bold']),
       autoFit: z.boolean(),
       scale: z.number().int().min(70).max(140),
@@ -126,7 +126,7 @@ async function settingsRoutes(app: FastifyInstance) {
       popupImage: z.boolean(),
       attractOffers: z.boolean(),
       menuOffers: z.boolean(),
-    }),
+    }).partial(), // missing keys fall back to KIOSK_LAYOUT_DEFAULTS when read
     posTheme: z.enum(['service', 'midnight', 'forest', 'ember', 'pearl', 'sky', 'sunrise']),
     posLayout: z.object({ view: z.enum(['grid', 'list']), tileSize: z.enum(['sm', 'md', 'lg', 'xl']), showStock: z.boolean(), showImages: z.boolean(), menuPosition: z.enum(['left', 'top', 'bottom']).default('left'), menuSize: z.enum(['sm', 'md', 'lg']).default('md'), cartWidth: z.enum(['sm', 'md', 'lg']).default('md') }),
     appearance: z.object({ admin: appearanceSchema, pos: appearanceSchema }),
@@ -139,7 +139,9 @@ async function settingsRoutes(app: FastifyInstance) {
     const mid = merchantId(req)
     const data = parse(body, req.body)
     if (data.duitnowQrImage && !/^(data:image\/(png|jpeg|webp);base64,|https?:\/\/|\/api\/)/.test(data.duitnowQrImage)) throw badRequest('The DuitNow QR must be an image')
-    const set = updateSet(data as Record<string, unknown>, 2)
+    // updateSet sends arrays as Postgres arrays; this one is a jsonb list, so send it as JSON.
+    const values: Record<string, unknown> = { ...data, kioskQuickNotes: data.kioskQuickNotes && JSON.stringify(data.kioskQuickNotes) }
+    const set = updateSet(values, 2)
     if (!set.count) throw badRequest('Nothing to update')
     const row = await db.one(`UPDATE settings SET ${set.sql}, updated_at = now() WHERE merchant_id = $1 RETURNING *`, [mid, ...set.values])
     await publish('settings.changed', { merchantId: mid, settings: settingsOut(row) }, [rooms.merchant(mid)])

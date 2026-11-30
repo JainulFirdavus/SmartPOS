@@ -12,9 +12,10 @@ import { bluetoothSupported, connectBluetooth, connectUsb, printTest, usbSupport
 import { useAdmin } from '../session'
 import { KdsSettingsTab } from './kds-settings'
 import { QuickNotesEditor } from './quick-notes'
+import { KioskSettingsTab } from './kiosk-settings'
 
 type S = Record<string, any>
-type Tab = 'business' | 'appearance' | 'tax' | 'printer' | 'pos' | 'kds' | 'channels' | 'email'
+type Tab = 'business' | 'appearance' | 'tax' | 'printer' | 'pos' | 'kds' | 'kiosk' | 'channels' | 'email'
 
 /** Classic POS colour presets (from the original POS app's seller themes). */
 const POS_PRESETS: [string, string, string][] = [['service', '#0f1115', '#f97316'], ['midnight', '#0b1020', '#6366f1'], ['forest', '#08130f', '#10b981'], ['ember', '#160c0a', '#ef4444'], ['pearl', '#f4f4f5', '#f97316'], ['sky', '#eff6ff', '#0284c7'], ['sunrise', '#fffbeb', '#f59e0b']]
@@ -33,7 +34,7 @@ export default function SettingsPage() {
   const [biz, setBiz] = useState<S>({})
   const [tab, setTab] = useState<Tab>('business')
   // ?tab=kds (e.g. from the dish editor's “Manage stations” link) opens that tab.
-  useEffect(() => { const t = new URLSearchParams(window.location.search).get('tab'); if (t && ['business', 'appearance', 'tax', 'printer', 'pos', 'kds', 'channels', 'email'].includes(t)) setTab(t as Tab) }, [])
+  useEffect(() => { const t = new URLSearchParams(window.location.search).get('tab'); if (t && ['business', 'appearance', 'tax', 'printer', 'pos', 'kds', 'kiosk', 'channels', 'email'].includes(t)) setTab(t as Tab) }, [])
   const [busy, setBusy] = useState(false)
   useEffect(() => { if (data) setS(data) }, [data])
   useEffect(() => { if (mail) setM({ ...mail, recipientsText: (mail.recipients ?? []).join(', ') }) }, [mail])
@@ -78,7 +79,7 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" subtitle="Applies to every POS, kiosk and display of this restaurant." actions={<Button loading={busy} icon={<Save className="size-4" />} onClick={save}>Save changes</Button>} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'business', label: 'Business' }, { value: 'appearance', label: 'Appearance' }, { value: 'tax', label: 'Tax & payments' }, { value: 'printer', label: 'Receipts & printers' }, { value: 'pos', label: 'POS screen' }, { value: 'kds', label: 'Kitchen display' }, { value: 'channels', label: 'QR & kiosk' }, { value: 'email', label: 'Daily report email' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ value: 'business', label: 'Business' }, { value: 'appearance', label: 'Appearance' }, { value: 'tax', label: 'Tax & payments' }, { value: 'printer', label: 'Receipts & printers' }, { value: 'pos', label: 'POS screen' }, { value: 'kds', label: 'Kitchen display' }, { value: 'kiosk', label: 'Kiosk screen' }, { value: 'channels', label: 'QR & kiosk' }, { value: 'email', label: 'Daily report email' }]} />
 
       {tab === 'business' && <div className="grid gap-6 lg:grid-cols-2">
         <Card><CardHeader title="Company" subtitle="Your account details with us" />
@@ -210,6 +211,7 @@ export default function SettingsPage() {
       </div>}
 
       {tab === 'kds' && <KdsSettingsTab value={s.kds} onChange={(v) => set('kds', v)} />}
+      {tab === 'kiosk' && <KioskSettingsTab value={s.kioskLayout} onChange={(v) => set('kioskLayout', v)} />}
 
       {tab === 'channels' && <div className="grid gap-6 lg:grid-cols-2">
         <Card><CardHeader title="QR table ordering" subtitle={has('qr_ordering') ? 'Guests order from the QR code on their table' : 'Upgrade to Standard to take orders from QR codes'} />
