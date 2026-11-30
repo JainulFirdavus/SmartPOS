@@ -144,21 +144,75 @@ export const ORDER_TYPE_LABELS: Record<OrderType, string> = { dine_in: 'Dine-in'
 
 /* ---- Kitchen display colours (Settings → Kitchen display) ---- */
 
-export type KdsColorBy = 'type' | 'channel' | 'off'
-export type KdsSettings = { colorBy: KdsColorBy; types: Record<OrderType, string>; channels: Record<Channel, string> }
+export type KdsColorBy = 'type' | 'channel' | 'station' | 'off'
+export type KdsStation = { key: string; name: string; color: string }
+/** start_done: tap an item to start cooking it, tap again when done (both timed). done_only: one tap marks it done. */
+export type KdsItemFlow = 'start_done' | 'done_only'
+/** Kitchen / order display layout: tickets as a grid (three sizes) or as a list. */
+export type DisplayLayout = 'grid' | 'list'
+export type DisplayGrid = 'compact' | 'standard' | 'large'
+export type DisplayView = { layout: DisplayLayout; grid: DisplayGrid }
+export const DISPLAY_GRIDS: { value: DisplayGrid; label: string; kds: string; ods: string }[] = [
+  { value: 'compact', label: 'Compact', kds: 'Small tickets, most orders on screen', ods: 'Many small numbers' },
+  { value: 'standard', label: 'Standard', kds: 'Balanced size for most kitchens', ods: 'Medium numbers' },
+  { value: 'large', label: 'Large', kds: 'Big text, readable from a distance', ods: 'Huge numbers for a big TV' },
+]
+export type KdsSettings = {
+  colorBy: KdsColorBy; itemFlow: KdsItemFlow; types: Record<OrderType, string>; channels: Record<Channel, string>; stations: KdsStation[]
+  /** Show "PAID" / "NOT PAID" on kitchen tickets. */
+  showPayment: boolean
+  /** Show "Paid" / "Pay at counter" next to numbers on the order display. */
+  odsShowPayment: boolean
+  kdsView: DisplayView
+  odsView: DisplayView
+}
+export const DEFAULT_STATIONS: KdsStation[] = [
+  { key: 'kitchen', name: 'Kitchen', color: '#dc2626' },
+  { key: 'bar', name: 'Bar / drinks', color: '#0891b2' },
+  { key: 'grill', name: 'Grill', color: '#ea580c' },
+  { key: 'dessert', name: 'Dessert', color: '#db2777' },
+]
 export const KDS_DEFAULTS: KdsSettings = {
   colorBy: 'type',
+  itemFlow: 'start_done',
   types: { dine_in: '#2563eb', takeaway: '#f97316', delivery: '#9333ea' },
   channels: { POS: '#475569', QR: '#059669', KIOSK: '#ca8a04', MOBILE: '#0891b2' },
+  stations: DEFAULT_STATIONS,
+  showPayment: true,
+  odsShowPayment: false,
+  kdsView: { layout: 'grid', grid: 'standard' },
+  odsView: { layout: 'grid', grid: 'standard' },
 }
 
-/** Colour of a kitchen ticket, or null when colouring is off. Unknown/missing values fall back to the defaults. */
-export function kdsColor(kds: Partial<KdsSettings> | null | undefined, order: { type: string; channel: string }): string | null {
-  const k = { ...KDS_DEFAULTS, ...kds }
-  if (k.colorBy === 'off') return null
-  if (k.colorBy === 'channel') return k.channels?.[order.channel as Channel] ?? KDS_DEFAULTS.channels[order.channel as Channel] ?? null
-  return k.types?.[order.type as OrderType] ?? KDS_DEFAULTS.types[order.type as OrderType] ?? null
+/** Settings as stored, with anything missing filled from the defaults. */
+export function kdsSettings(kds: Partial<KdsSettings> | null | undefined): KdsSettings {
+  return {
+    ...KDS_DEFAULTS,
+    ...kds,
+    types: { ...KDS_DEFAULTS.types, ...kds?.types },
+    channels: { ...KDS_DEFAULTS.channels, ...kds?.channels },
+    stations: kds?.stations?.length ? kds.stations : DEFAULT_STATIONS,
+    kdsView: { ...KDS_DEFAULTS.kdsView, ...kds?.kdsView },
+    odsView: { ...KDS_DEFAULTS.odsView, ...kds?.odsView },
+  }
 }
+
+/** A station by key; a dish whose station was removed still shows, in grey, under its old key. */
+export function kdsStation(kds: Partial<KdsSettings> | null | undefined, key: string | null | undefined): KdsStation {
+  const k = key || 'kitchen'
+  return kdsSettings(kds).stations.find((s) => s.key === k) ?? { key: k, name: k.charAt(0).toUpperCase() + k.slice(1), color: '#64748b' }
+}
+
+/** Ticket band colour, or null when colouring is off (in station mode the band is split per station instead). */
+export function kdsColor(kds: Partial<KdsSettings> | null | undefined, order: { type: string; channel: string }): string | null {
+  const k = kdsSettings(kds)
+  if (k.colorBy === 'off' || k.colorBy === 'station') return null
+  if (k.colorBy === 'channel') return k.channels[order.channel as Channel] ?? null
+  return k.types[order.type as OrderType] ?? null
+}
+
+/** Station key from a display name: "Bar / drinks" → "bar-drinks". */
+export const stationKey = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'station'
 
 /** Black or white text, whichever reads better on the given hex background. */
 export function textOn(hex: string): '#000000' | '#ffffff' {
@@ -170,4 +224,48 @@ export function textOn(hex: string): '#000000' | '#ffffff' {
   })
   const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
   return lum > 0.4 ? '#000000' : '#ffffff'
+}
+
+/* ---- Kiosk screen look (Admin → Settings → Kiosk screen) ---- */
+
+export type KioskLayout = {
+  /** Classic / Aurora, light / dark; accent '' = the brand colour from QR menu design. */
+  theme: { style: 'classic' | 'aurora'; mode: 'light' | 'dark'; accent: string }
+  font: 'brand' | 'modern' | 'rounded' | 'elegant' | 'bold'
+  /** Size everything to the screen it runs on (a 10" tablet and a 32" kiosk both look right). */
+  autoFit: boolean
+  /** Extra size on top, in percent (70–140). */
+  scale: number
+  columns: 'auto' | '2' | '3' | '4' | '5' | '6'
+  /** Card width when columns are automatic. */
+  cardSize: 'sm' | 'md' | 'lg'
+  cardImage: 'wide' | 'square' | 'none'
+  cardDescription: boolean
+  corners: 'sharp' | 'soft' | 'round'
+  categoryNav: 'side' | 'top'
+  categoryImages: boolean
+  popup: 'center' | 'sheet' | 'full'
+  popupImage: boolean
+  attractOffers: boolean
+  menuOffers: boolean
+}
+export const KIOSK_LAYOUT_DEFAULTS: KioskLayout = {
+  theme: { style: 'classic', mode: 'light', accent: '' },
+  font: 'brand',
+  autoFit: true,
+  scale: 100,
+  columns: 'auto',
+  cardSize: 'md',
+  cardImage: 'wide',
+  cardDescription: false,
+  corners: 'round',
+  categoryNav: 'side',
+  categoryImages: true,
+  popup: 'center',
+  popupImage: true,
+  attractOffers: true,
+  menuOffers: true,
+}
+export function kioskLayout(v: Partial<KioskLayout> | null | undefined): KioskLayout {
+  return { ...KIOSK_LAYOUT_DEFAULTS, ...v, theme: { ...KIOSK_LAYOUT_DEFAULTS.theme, ...v?.theme } }
 }

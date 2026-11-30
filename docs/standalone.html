@@ -1,0 +1,153 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Smart POS Cloud — Standalone Setup &amp; Connection Guide</title><style>
+@page { size: A4; margin: 16mm 15mm 18mm; }
+* { box-sizing: border-box; }
+body { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #1c1917; font-size: 10.5pt; line-height: 1.55; margin: 0; }
+h1 { font-size: 22pt; margin: 0 0 6pt; letter-spacing: -.02em; color: #1c1917; page-break-before: always; padding-top: 4pt; border-bottom: 3px solid #f97316; padding-bottom: 6pt; }
+h1.first { page-break-before: avoid; }
+h2 { font-size: 14pt; margin: 18pt 0 6pt; color: #9a3412; page-break-after: avoid; }
+h3 { font-size: 11.5pt; margin: 12pt 0 4pt; page-break-after: avoid; }
+p { margin: 4pt 0 8pt; }
+a { color: #c2410c; text-decoration: none; }
+code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 8.8pt; background: #f5f2ee; padding: 1px 4px; border-radius: 4px; }
+pre { background: #1c1917; color: #f5f5f4; padding: 9pt 11pt; border-radius: 8px; font-size: 8.6pt; line-height: 1.45; white-space: pre-wrap; word-break: break-word; page-break-inside: avoid; }
+pre code { background: none; color: inherit; padding: 0; }
+table { width: 100%; border-collapse: collapse; margin: 6pt 0 12pt; font-size: 9pt; page-break-inside: auto; }
+th { background: #fff1e6; color: #7c2d12; text-align: left; padding: 5pt 6pt; border-bottom: 2px solid #f97316; }
+td { padding: 4.5pt 6pt; border-bottom: 1px solid #ece4da; vertical-align: top; }
+tr { page-break-inside: avoid; }
+figure { margin: 10pt 0 14pt; page-break-inside: avoid; }
+figure svg { border: 1px solid #ece4da; border-radius: 10px; }
+figcaption { font-size: 9pt; color: #78716c; text-align: center; margin-top: 4pt; }
+.note { border-left: 4px solid #2563eb; background: #eef4ff; padding: 7pt 10pt; border-radius: 6px; margin: 8pt 0 12pt; page-break-inside: avoid; }
+.note.tip { border-color: #16a34a; background: #ecfaf1; }
+.note.warn { border-color: #f97316; background: #fff4ea; }
+ol.steps { counter-reset: s; list-style: none; padding-left: 0; }
+ol.steps li { counter-increment: s; position: relative; padding-left: 26pt; margin: 4pt 0; }
+ol.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 17pt; height: 17pt; border-radius: 50%; background: #f97316; color: #fff; font-weight: 700; font-size: 8.5pt; display: grid; place-items: center; }
+.cover { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; padding: 18mm 4mm 8mm; background: radial-gradient(circle at 85% 10%, #ffedd5 0, transparent 45%), radial-gradient(circle at 0 100%, #ede9fe 0, transparent 40%); border-radius: 18px; }
+.cover .logo { display: inline-grid; place-items: center; width: 54pt; height: 54pt; border-radius: 14pt; background: linear-gradient(135deg, #fb923c, #ea580c); color: #fff; font-weight: 800; font-size: 26pt; }
+.cover h1 { border: 0; font-size: 34pt; page-break-before: avoid; margin-top: 18pt; }
+.cover .sub { font-size: 14pt; color: #57534e; max-width: 140mm; }
+.cover .meta { font-size: 10pt; color: #78716c; }
+.toc { columns: 2; column-gap: 12mm; font-size: 10pt; }
+.toc a { display: block; padding: 2pt 0; color: #1c1917; }
+.toc .n { color: #f97316; font-weight: 700; display: inline-block; width: 18pt; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8pt 14pt; }
+.card { border: 1px solid #ece4da; border-radius: 10px; padding: 8pt 10pt; page-break-inside: avoid; }
+.card b { color: #9a3412; }
+.small { font-size: 8.8pt; color: #57534e; }
+.badge { display: inline-block; padding: 0 6pt; border-radius: 99px; background: #fff1e6; color: #9a3412; font-size: 8pt; font-weight: 700; }
+.method { display: inline-block; min-width: 40pt; font-weight: 800; font-size: 8pt; }
+.GET { color: #2563eb; } .POST { color: #16a34a; } .PUT, .PATCH { color: #d97706; } .DELETE { color: #dc2626; }
+</style></head><body>
+<section class="cover"><div><span class="logo">S</span><h1 class="first">Standalone Setup &amp; Connection Guide</h1><p class="sub">Run the whole system on one computer inside the restaurant and connect POS terminals, phones, kiosks, kitchen screens and printers over the local network.</p></div>
+  <div class="meta"><b>Smart POS Cloud</b> — Standalone guide<br>Version 1.0 · 30 November 2026<br>Repository: github.com/JainulFirdavus/SmartPOS</div></section>
+<h1 id="contents">Contents</h1><div class="toc"><a href="#s-what"><span class="n">1</span>What "standalone" means</a><a href="#s-hw"><span class="n">2</span>What you need</a><a href="#s-net"><span class="n">3</span>Network plan</a><a href="#s-install"><span class="n">4</span>Install the server</a><a href="#s-boot"><span class="n">5</span>Start automatically</a><a href="#s-https"><span class="n">6</span>HTTPS on the local network</a><a href="#s-connect"><span class="n">7</span>Connect every device</a><a href="#s-print"><span class="n">8</span>Printers and cash drawer</a><a href="#s-offline"><span class="n">9</span>Internet outages</a><a href="#s-backup"><span class="n">10</span>Backups, power and updates</a><a href="#s-remote"><span class="n">11</span>Remote access (optional)</a><a href="#s-check"><span class="n">12</span>Go-live checklist</a></div>
+
+<h1 id="s-what">1. What "standalone" means</h1>
+<p>In a <b>standalone</b> setup one computer in the restaurant (the <b>server</b>) runs everything: PostgreSQL, the 6 microservices, the API gateway and the web app. Every screen in the restaurant connects to it over Wi-Fi or cable. The restaurant keeps working when the internet is down because nothing needs the cloud.</p>
+<figure><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 380" font-family="-apple-system, Helvetica, Arial, sans-serif"><defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker></defs><rect width="1000" height="380" fill="#fff"/>
+<rect x="360" y="140" width="280" height="110" rx="14" fill="#fff1e6" stroke="#f97316" stroke-width="2"/><text x="500" y="172" text-anchor="middle" font-size="15" font-weight="800">Restaurant server</text><text x="500" y="196" text-anchor="middle" font-size="11" fill="#78716c">Mini PC / Mac mini · fixed IP 192.168.1.20</text><text x="500" y="216" text-anchor="middle" font-size="11" fill="#78716c">PostgreSQL · 6 services · gateway :8080</text><text x="500" y="236" text-anchor="middle" font-size="11" fill="#78716c">web app :3100 · HTTPS proxy :443</text>
+<rect x="400" y="20" width="200" height="56" rx="12" fill="#eef2f6" stroke="#334155"/><text x="500" y="46" text-anchor="middle" font-size="13" font-weight="700">Wi-Fi router</text><text x="500" y="64" text-anchor="middle" font-size="10.5" fill="#78716c">DHCP reservations</text>
+<line x1="500" y1="76" x2="500" y2="140" stroke="#334155" stroke-width="2"/>
+<rect x="40" y="20" width="200" height="54" rx="12" fill="#f8fafc" stroke="#94a3b8"/><text x="140" y="43" text-anchor="middle" font-size="12.5" font-weight="700">POS terminal</text><text x="140" y="61" text-anchor="middle" font-size="10" fill="#78716c">cable or Wi-Fi</text><line x1="240" y1="47" x2="360" y2="195" stroke="#94a3b8" stroke-dasharray="4 4" marker-end="url(#a2)"/><rect x="40" y="120" width="200" height="54" rx="12" fill="#f8fafc" stroke="#94a3b8"/><text x="140" y="143" text-anchor="middle" font-size="12.5" font-weight="700">Mobile POS phones</text><text x="140" y="161" text-anchor="middle" font-size="10" fill="#78716c">Wi-Fi + Bluetooth printer</text><line x1="240" y1="147" x2="360" y2="195" stroke="#94a3b8" stroke-dasharray="4 4" marker-end="url(#a2)"/><rect x="40" y="220" width="200" height="54" rx="12" fill="#f8fafc" stroke="#94a3b8"/><text x="140" y="243" text-anchor="middle" font-size="12.5" font-weight="700">Kiosk</text><text x="140" y="261" text-anchor="middle" font-size="10" fill="#78716c">Wi-Fi / cable</text><line x1="240" y1="247" x2="360" y2="195" stroke="#94a3b8" stroke-dasharray="4 4" marker-end="url(#a2)"/><rect x="40" y="310" width="200" height="54" rx="12" fill="#f8fafc" stroke="#94a3b8"/><text x="140" y="333" text-anchor="middle" font-size="12.5" font-weight="700">Kitchen display</text><text x="140" y="351" text-anchor="middle" font-size="10" fill="#78716c">TV / tablet</text><line x1="240" y1="337" x2="360" y2="195" stroke="#94a3b8" stroke-dasharray="4 4" marker-end="url(#a2)"/><rect x="760" y="20" width="200" height="54" rx="12" fill="#f8fafc" stroke="#94a3b8"/><text x="860" y="43" text-anchor="middle" font-size="12.5" font-weight="700">Guest phones</text><text x="860" y="61" text-anchor="middle" font-size="10" fill="#78716c">guest Wi-Fi → QR menu</text><line x1="760" y1="47" x2="640" y2="195" stroke="#94a3b8" stroke-dasharray="4 4" marker-end="url(#a2)"/><rect x="760" y="120" width="200" height="54" rx="12" fill="#f8fafc" stroke="#94a3b8"/><text x="860" y="143" text-anchor="middle" font-size="12.5" font-weight="700">Order display</text><text x="860" y="161" text-anchor="middle" font-size="10" fill="#78716c">TV</text><line x1="760" y1="147" x2="640" y2="195" stroke="#94a3b8" stroke-dasharray="4 4" marker-end="url(#a2)"/><rect x="760" y="220" width="200" height="54" rx="12" fill="#f8fafc" stroke="#94a3b8"/><text x="860" y="243" text-anchor="middle" font-size="12.5" font-weight="700">Network printers</text><text x="860" y="261" text-anchor="middle" font-size="10" fill="#78716c">IP:9100, fixed IP</text><line x1="760" y1="247" x2="640" y2="195" stroke="#94a3b8" stroke-dasharray="4 4" marker-end="url(#a2)"/><rect x="760" y="310" width="200" height="54" rx="12" fill="#f8fafc" stroke="#94a3b8"/><text x="860" y="333" text-anchor="middle" font-size="12.5" font-weight="700">Owner laptop / phone</text><text x="860" y="351" text-anchor="middle" font-size="10" fill="#78716c">admin portal</text><line x1="760" y1="337" x2="640" y2="195" stroke="#94a3b8" stroke-dasharray="4 4" marker-end="url(#a2)"/>
+</svg><figcaption>Figure 1 — Everything on the restaurant network</figcaption></figure>
+<table><thead><tr><th></th><th>Standalone (this guide)</th><th>Cloud</th></tr></thead><tbody><tr><td>Where it runs</td><td>One computer in the restaurant</td><td>A cloud server</td></tr><tr><td>Internet down</td><td>Keeps working</td><td>Screens stop</td></tr><tr><td>Multiple restaurants</td><td>Possible, but usually one</td><td>Yes, the SaaS model</td></tr><tr><td>Remote access</td><td>Optional VPN (chapter 11)</td><td>Built in</td></tr><tr><td>You look after</td><td>The server, backups, power</td><td>The provider does</td></tr></tbody></table>
+
+<h1 id="s-hw">2. What you need</h1>
+<table><thead><tr><th>Item</th><th>Recommended</th><th>Notes</th></tr></thead><tbody><tr><td>Server</td><td>Mini PC (Intel N100 / i3, 8 GB RAM, 256 GB SSD) or a Mac mini</td><td>Linux (Ubuntu 22.04+), macOS or Windows 11 with WSL2. Wired to the router.</td></tr><tr><td>Router</td><td>Business-grade Wi-Fi router</td><td>Separate guest Wi-Fi for QR ordering is fine if it can reach the server (see chapter 3).</td></tr><tr><td>UPS</td><td>Small UPS for server + router</td><td>Keeps orders safe during short power cuts.</td></tr><tr><td>POS terminals</td><td>Any PC or tablet with Chrome / Edge</td><td>Touch screen recommended.</td></tr><tr><td>Mobile POS</td><td>Android phones with Chrome</td><td>Bluetooth 58 mm printer for table printing.</td></tr><tr><td>Kiosk</td><td>Touch screen PC / large tablet in a stand</td><td>Chrome in kiosk/full-screen mode.</td></tr><tr><td>Kitchen / order displays</td><td>Any TV with a stick PC, or a tablet</td><td>Chrome.</td></tr><tr><td>Printers</td><td>80 mm ESC/POS network printers (Epson, Xprinter, Rongta…)</td><td>One at the counter (with cash drawer), one in the kitchen.</td></tr></tbody></table>
+
+<h1 id="s-net">3. Network plan</h1>
+<ol class="steps"><li>Give the server a <b>fixed IP</b> (DHCP reservation in the router), e.g. <code>192.168.1.20</code>.</li><li>Give each <b>network printer</b> a fixed IP (e.g. counter <code>192.168.1.100</code>, kitchen <code>192.168.1.101</code>).</li><li>Make sure staff Wi-Fi and the <b>guest Wi-Fi</b> can reach <code>192.168.1.20</code> on ports <b>443</b> (or 3100 and 8080 without HTTPS). Many routers isolate guest Wi-Fi — allow access to the server only.</li><li>Optional: create a local name such as <code>pos.local</code> or a router DNS entry <code>pos.myrestaurant.lan</code> → <code>192.168.1.20</code>.</li></ol>
+<table><thead><tr><th>Port</th><th>Service</th><th>Who needs it</th></tr></thead><tbody><tr><td>443</td><td>HTTPS proxy (recommended)</td><td>Every device</td></tr><tr><td>3100</td><td>Web app</td><td>Every device (without the proxy)</td></tr><tr><td>8080</td><td>API gateway + websockets</td><td>Every device (without the proxy)</td></tr><tr><td>9100</td><td>Printers</td><td>Only the server</td></tr><tr><td>5432</td><td>PostgreSQL</td><td>Only the server itself — do not open</td></tr></tbody></table>
+
+<h1 id="s-install">4. Install the server</h1>
+<h2>Ubuntu / Debian</h2>
+<pre><code>sudo apt update &amp;&amp; sudo apt install -y git curl postgresql
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - &amp;&amp; sudo apt install -y nodejs
+sudo -u postgres createuser --superuser $USER        # lets the app create its databases
+
+git clone https://github.com/JainulFirdavus/SmartPOS.git /opt/smartpos &amp;&amp; cd /opt/smartpos
+npm ci
+npm run setup                     # creates .env with new secrets, the 6 databases and demo data</code></pre>
+<h2>macOS (Mac mini)</h2>
+<pre><code>brew install node@22 postgresql@16 &amp;&amp; brew services start postgresql@16
+git clone https://github.com/JainulFirdavus/SmartPOS.git ~/SmartPOS &amp;&amp; cd ~/SmartPOS
+npm ci &amp;&amp; npm run setup</code></pre>
+<h2>Configure <code>.env</code></h2>
+<pre><code>PUBLIC_WEB_URL=https://192.168.1.20          # or https://pos.local — printed in table QR codes
+PG_BASE_URL=postgresql://localhost:5432
+JWT_SECRET=...      INTERNAL_KEY=...           # already random after npm run setup — keep them secret
+MAIL_HOST=smtp.gmail.com  MAIL_USER=...  MAIL_PASSWORD=...   # optional: daily report email (needs internet)</code></pre>
+<h2>Build and test</h2>
+<pre><code>npm run build:web
+npm start                         # all services + web app in production mode
+curl http://localhost:8080/api/health     # every service "ok": true</code></pre>
+<div class="note warn"><b>Important:</b> For a real restaurant, sign in as the super admin, create the restaurant (Restaurants → + Restaurant), and delete or ignore the demo restaurants. Change the demo passwords in <code>.env</code> before running setup on a fresh install.</div>
+
+<h1 id="s-boot">5. Start automatically</h1>
+<h2>Linux (systemd)</h2>
+<pre><code>sudo tee /etc/systemd/system/smartpos.service &lt;&lt;'EOF'
+[Unit]
+Description=Smart POS Cloud
+After=network-online.target postgresql.service
+[Service]
+WorkingDirectory=/opt/smartpos
+ExecStart=/usr/bin/npm start
+Restart=always
+RestartSec=3
+Environment=NODE_ENV=production
+User=smartpos
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo systemctl enable --now smartpos &amp;&amp; systemctl status smartpos</code></pre>
+<h2>macOS (PM2)</h2>
+<pre><code>npm install -g pm2
+cd ~/SmartPOS &amp;&amp; pm2 start npm --name smartpos -- start
+pm2 save &amp;&amp; pm2 startup          # run the command it prints, so it starts after a reboot</code></pre>
+<p>Set the computer to <b>restart automatically after a power failure</b> (BIOS setting on mini PCs; System Settings → Energy on a Mac) and never to sleep.</p>
+
+<h1 id="s-https">6. HTTPS on the local network</h1>
+<p>Browsers only allow <b>Bluetooth printing, USB printing, full-screen kiosks</b> and some phone features on HTTPS pages (or <code>localhost</code>). Use Caddy with its built-in local certificate authority:</p>
+<pre><code># Ubuntu: sudo apt install -y caddy        macOS: brew install caddy
+# /etc/caddy/Caddyfile
+https://192.168.1.20, https://pos.local {
+  tls internal
+  @ws path /socket.io/*
+  reverse_proxy @ws 127.0.0.1:8080
+  reverse_proxy /api/* 127.0.0.1:8080
+  reverse_proxy 127.0.0.1:3100
+}
+sudo systemctl restart caddy</code></pre>
+<ol class="steps"><li>Build the web app so screens open websockets through Caddy: <code>NEXT_PUBLIC_SOCKET_URL=https://192.168.1.20 npm run build:web</code>, then restart.</li><li>Install Caddy's root certificate on each staff device once (Caddy prints its path, e.g. <code>/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt</code>). On Android: Settings → Security → Install certificate. On iPad: AirDrop the file, then Settings → General → About → Certificate Trust Settings.</li><li>Guests' phones do not need the certificate if guest QR codes use plain HTTP: keep <code>http://192.168.1.20:3100</code> as the QR address, or use a real domain with a public certificate (chapter 11).</li></ol>
+<div class="note tip"><b>Tip:</b> Without HTTPS everything still works except Bluetooth/USB printing and full-screen kiosk: use network printers and the print dialog instead.</div>
+
+<h1 id="s-connect">7. Connect every device</h1>
+<table><thead><tr><th>Device</th><th>Open this address</th><th>Then</th></tr></thead><tbody><tr><td>Owner laptop / phone</td><td><code>https://192.168.1.20/login</code></td><td>Sign in; set up menu, tables, staff, settings</td></tr><tr><td>POS terminal</td><td><code>https://192.168.1.20/pair</code></td><td>Code from Admin → Devices → POS; staff PIN</td></tr><tr><td>Mobile POS phone</td><td><code>https://192.168.1.20/pair</code></td><td>Code for Mobile POS; ⋮ → Bluetooth printer</td></tr><tr><td>Kiosk</td><td><code>https://192.168.1.20/pair</code></td><td>Code for Kiosk; tap the full-screen button</td></tr><tr><td>Kitchen display</td><td><code>https://192.168.1.20/pair</code></td><td>Code for Kitchen display; choose the station</td></tr><tr><td>Order display</td><td><code>https://192.168.1.20/pair</code></td><td>Code for Order display</td></tr><tr><td>Customer display</td><td><code>https://192.168.1.20/pair</code></td><td>Code for Customer display; type the POS display code</td></tr><tr><td>Guest phones</td><td>Scan the table QR</td><td>Menu and ordering open in the browser</td></tr></tbody></table>
+<h2>Kiosk lock-down tips</h2>
+<ul><li>Android: use the screen-pinning feature or a kiosk browser app pointed at <code>/kiosk</code>.</li><li>Windows: Settings → Accounts → Assigned access (kiosk mode) with Edge, address <code>https://192.168.1.20/kiosk</code>.</li><li>iPad: Settings → Accessibility → Guided Access.</li></ul>
+<h2>Print the table QR codes</h2>
+<p>Sign in to the admin <b>from the address guests will use</b> (e.g. <code>http://192.168.1.20:3100</code>), open Tables &amp; QR codes and print. The QR codes contain that address.</p>
+
+<h1 id="s-print">8. Printers and cash drawer</h1>
+<ol class="steps"><li>Give each network printer a fixed IP (printer self-test page shows it; set it with the vendor tool or the router).</li><li>Admin → Settings → Receipts &amp; printers → <b>Network (IP)</b>: counter printer IP, port 9100, paper width; <b>Send test page</b>.</li><li>Kitchen tickets: Kitchen printer → Network (IP), kitchen printer IP; tickets print when orders are accepted.</li><li>Cash drawer: plug into the counter printer's DK port; turn on "Open the cash drawer on cash payments"; choose pin 2 (or 5).</li><li>Mobile POS: pair a Bluetooth 58 mm printer from the POS ⋮ menu (HTTPS needed).</li></ol>
+
+<h1 id="s-offline">9. Internet outages</h1>
+<table><thead><tr><th>Works without internet</th><th>Needs internet</th></tr></thead><tbody><tr><td><ul><li>POS, payments (cash, card terminal, DuitNow shown as a QR image), receipts, cash drawer</li><li>QR ordering for guests on your Wi-Fi</li><li>Kiosk, kitchen and order displays, customer display</li><li>Admin portal, reports, Excel export</li><li>Network printing</li></ul></td><td><ul><li>Daily report email and renewal reminders (sent when the internet is back on the next run)</li><li>Swagger UI page (loads its script from a CDN)</li><li>Guests on mobile data instead of your Wi-Fi (unless you publish the server, chapter 11)</li><li>Card terminal and DuitNow confirmation themselves (your bank)</li></ul></td></tr></tbody></table>
+
+<h1 id="s-backup">10. Backups, power and updates</h1>
+<h2>Nightly backup (Linux cron)</h2>
+<pre><code># /etc/cron.d/smartpos-backup  — every night at 03:00, keep 14 days
+0 3 * * * smartpos for db in rp_identity rp_billing rp_catalog rp_orders rp_print; do pg_dump -Fc $db &gt; /backup/$db-$(date +\%F).dump; done; tar czf /backup/uploads-$(date +\%F).tgz -C /opt/smartpos data/uploads; find /backup -mtime +14 -delete</code></pre>
+<ul><li>Copy <code>/backup</code> to a USB drive or cloud storage weekly. Test a restore: <code>pg_restore -c -d rp_orders rp_orders-2026-11-30.dump</code>.</li><li>Keep <code>.env</code> safe (it holds the secrets) — store a copy with the backups.</li><li>UPS on the server and router; auto power-on after outage.</li></ul>
+<h2>Updating</h2>
+<pre><code>cd /opt/smartpos &amp;&amp; git pull &amp;&amp; npm ci &amp;&amp; npm run build:web &amp;&amp; sudo systemctl restart smartpos</code></pre>
+<p>Update outside opening hours. Database migrations run automatically when the services start.</p>
+
+<h1 id="s-remote">11. Remote access (optional)</h1>
+<ul><li><b>Owner access from home:</b> install Tailscale (or another VPN) on the server and on the owner's phone/laptop, then open <code>http://&lt;tailscale-ip&gt;:3100</code>. Nothing is exposed to the internet.</li><li><b>Guests on mobile data / online ordering:</b> publish the server with a domain and a public certificate (Cloudflare Tunnel or port-forwarding 443 + Caddy with a real domain). Then set <code>PUBLIC_WEB_URL</code> to that domain and reprint the QR codes.</li><li><b>Support:</b> the platform super admin can use "Log in as" only if the super admin portal can reach the server (same VPN or a published domain).</li></ul>
+
+<h1 id="s-check">12. Go-live checklist</h1>
+<table><thead><tr><th>✓</th><th>Check</th></tr></thead><tbody><tr><td>☐</td><td>Server has a fixed IP, starts automatically, does not sleep, is on a UPS</td></tr><tr><td>☐</td><td><code>/api/health</code> shows every service OK after a reboot</td></tr><tr><td>☐</td><td>Demo passwords changed; real restaurant created; owner and staff accounts with unique PINs</td></tr><tr><td>☐</td><td>Menu, options, prices, tax (SST), service charge and payment methods set; DuitNow QR uploaded</td></tr><tr><td>☐</td><td>Every POS, kiosk, KDS, ODS and customer display paired and tested</td></tr><tr><td>☐</td><td>Counter and kitchen printers print test pages; cash drawer opens on a cash sale</td></tr><tr><td>☐</td><td>Table QR codes printed from the guest address and tested on a phone on the guest Wi-Fi</td></tr><tr><td>☐</td><td>A full test: QR order → accept → kitchen ready → pay → receipt; void it afterwards</td></tr><tr><td>☐</td><td>Nightly backup runs and a restore was tested</td></tr></tbody></table>
+</body></html>

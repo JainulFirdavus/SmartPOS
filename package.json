@@ -29,7 +29,10 @@
     "start": "concurrently -k -n gw,id,bill,cat,ord,rt,prn,web \"npm start -w @rp/gateway\" \"npm start -w @rp/identity\" \"npm start -w @rp/billing\" \"npm start -w @rp/catalog\" \"npm start -w @rp/orders\" \"npm start -w @rp/realtime\" \"npm start -w @rp/print-notify\" \"npm start -w @rp/web\"",
     "typecheck": "tsc -p tsconfig.json --noEmit && npm run typecheck -w @rp/web",
     "test": "node --import tsx --test packages/common/test/*.test.ts",
-    "test:e2e": "tsx scripts/e2e.ts"
+    "test:e2e": "tsx scripts/e2e.ts",
+    "docs:api": "tsx scripts/openapi.ts",
+    "test:socket": "tsx scripts/socket-test.ts",
+    "docs:pdf": "tsx scripts/build-docs.ts"
   },
   "devDependencies": {
     "@types/node": "^22.15.30",

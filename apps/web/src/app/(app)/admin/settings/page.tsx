@@ -10,7 +10,8 @@ import { api } from '@/lib/api'
 import { useData } from '@/lib/hooks'
 import { bluetoothSupported, connectBluetooth, connectUsb, printTest, usbSupported } from '@/lib/printing'
 import { useAdmin } from '../session'
-import { CHANNEL_LABELS, KDS_DEFAULTS, ORDER_TYPE_LABELS, kdsColor, textOn, type Channel, type KdsSettings, type OrderType } from '@rp/common/features'
+import { KdsSettingsTab } from './kds-settings'
+import { QuickNotesEditor } from './quick-notes'
 
 type S = Record<string, any>
 type Tab = 'business' | 'appearance' | 'tax' | 'printer' | 'pos' | 'kds' | 'channels' | 'email'
@@ -31,6 +32,8 @@ export default function SettingsPage() {
   const [m, setM] = useState<S>({})
   const [biz, setBiz] = useState<S>({})
   const [tab, setTab] = useState<Tab>('business')
+  // ?tab=kds (e.g. from the dish editor's “Manage stations” link) opens that tab.
+  useEffect(() => { const t = new URLSearchParams(window.location.search).get('tab'); if (t && ['business', 'appearance', 'tax', 'printer', 'pos', 'kds', 'channels', 'email'].includes(t)) setTab(t as Tab) }, [])
   const [busy, setBusy] = useState(false)
   useEffect(() => { if (data) setS(data) }, [data])
   useEffect(() => { if (mail) setM({ ...mail, recipientsText: (mail.recipients ?? []).join(', ') }) }, [mail])
@@ -206,43 +209,7 @@ export default function SettingsPage() {
         </Card>
       </div>}
 
-      {tab === 'kds' && (() => {
-        const kds: KdsSettings = { ...KDS_DEFAULTS, ...s.kds, types: { ...KDS_DEFAULTS.types, ...s.kds?.types }, channels: { ...KDS_DEFAULTS.channels, ...s.kds?.channels } }
-        const setKds = (k: Partial<KdsSettings>) => set('kds', { ...kds, ...k })
-        const swatch = (label: string, value: string, onChange: (v: string) => void) => (
-          <Field key={label} label={label}><div className="flex gap-2"><input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="h-11 w-14 shrink-0 cursor-pointer rounded-xl border border-line bg-surface p-1" /><Input value={value} onChange={(e) => onChange(e.target.value)} /></div></Field>
-        )
-        const samples: { number: string; type: OrderType; channel: Channel; where: string }[] = [
-          { number: 'A012', type: 'dine_in', channel: 'POS', where: 'Table 4' },
-          { number: 'Q007', type: 'takeaway', channel: 'QR', where: 'Takeaway' },
-          { number: 'K003', type: 'dine_in', channel: 'KIOSK', where: 'Table 9' },
-          { number: 'M021', type: 'delivery', channel: 'MOBILE', where: 'Delivery' },
-        ]
-        return <div className="grid gap-6 lg:grid-cols-2">
-          <Card><CardHeader title="Ticket colours" subtitle="Each kitchen ticket gets a coloured band so cooks can tell orders apart at a glance. Applied live on every kitchen display." />
-            <div className="grid gap-5">
-              <Field label="Colour tickets by"><Segmented value={kds.colorBy} onChange={(v) => setKds({ colorBy: v })} options={[{ value: 'type', label: 'Order type' }, { value: 'channel', label: 'Where it came from' }, { value: 'off', label: 'Off' }]} /></Field>
-              {kds.colorBy === 'type' && <div className="grid gap-4 sm:grid-cols-3">{(Object.keys(ORDER_TYPE_LABELS) as OrderType[]).map((k) => swatch(ORDER_TYPE_LABELS[k], kds.types[k], (v) => setKds({ types: { ...kds.types, [k]: v } })))}</div>}
-              {kds.colorBy === 'channel' && <div className="grid gap-4 sm:grid-cols-2">{(Object.keys(CHANNEL_LABELS) as Channel[]).map((k) => swatch(CHANNEL_LABELS[k], kds.channels[k], (v) => setKds({ channels: { ...kds.channels, [k]: v } })))}</div>}
-              {kds.colorBy !== 'off' && <div><Button size="sm" variant="ghost" onClick={() => setKds(kds.colorBy === 'type' ? { types: KDS_DEFAULTS.types } : { channels: KDS_DEFAULTS.channels })}>Reset to default colours</Button></div>}
-              <p className="text-xs text-muted">Late tickets still turn amber after 10 minutes and red after 20, whatever colour you choose.</p>
-            </div>
-          </Card>
-          <Card><CardHeader title="Preview" subtitle="How tickets look on the kitchen display" />
-            <div className="grid gap-3 sm:grid-cols-2">
-              {samples.map((t) => {
-                const c = kdsColor(kds, t)
-                return (
-                  <div key={t.number} className="overflow-hidden rounded-2xl border-2 border-line bg-surface">
-                    {c && <div className="flex justify-between px-3 py-1 text-xs font-extrabold uppercase tracking-wide" style={{ background: c, color: textOn(c) }}><span>{kds.colorBy === 'channel' ? CHANNEL_LABELS[t.channel] : ORDER_TYPE_LABELS[t.type]}</span><span className="opacity-80">{kds.colorBy === 'channel' ? ORDER_TYPE_LABELS[t.type] : CHANNEL_LABELS[t.channel]}</span></div>}
-                    <div className="p-3"><div className="font-display text-xl font-extrabold">#{t.number}</div><div className="text-xs font-semibold text-muted">{t.where}{c ? '' : ` · ${CHANNEL_LABELS[t.channel]}`}</div><div className="mt-2 text-sm"><b>2</b> Nasi lemak</div></div>
-                  </div>
-                )
-              })}
-            </div>
-          </Card>
-        </div>
-      })()}
+      {tab === 'kds' && <KdsSettingsTab value={s.kds} onChange={(v) => set('kds', v)} />}
 
       {tab === 'channels' && <div className="grid gap-6 lg:grid-cols-2">
         <Card><CardHeader title="QR table ordering" subtitle={has('qr_ordering') ? 'Guests order from the QR code on their table' : 'Upgrade to Standard to take orders from QR codes'} />
@@ -256,6 +223,7 @@ export default function SettingsPage() {
           <div className="grid gap-4">
             <Toggle disabled={!has('kiosk')} checked={s.kioskDineIn} onChange={(v) => set('kioskDineIn', v)} label="Offer “Eat here” on the kiosk" />
             <Toggle disabled={!has('kiosk')} checked={s.kioskAutoAccept} onChange={(v) => set('kioskAutoAccept', v)} label="Send kiosk orders straight to the kitchen" description="Off: the guest pays at the counter and staff accept the order" />
+            <QuickNotesEditor disabled={!has('kiosk')} value={s.kioskQuickNotes} onChange={(v) => set('kioskQuickNotes', v)} />
           </div>
         </Card>
       </div>}

@@ -13,9 +13,9 @@ export type Settings = {
   tax_rate: number; tax_label: string; tax_number: string; service_charge_rate: number; cash_rounding: boolean
   payment_methods: Record<string, boolean>; duitnow_qr_image: string; receipt_footer: string; ticker: string
   default_order_type: OrderType; qr_auto_accept: boolean; qr_require_name: boolean; qr_allow_takeaway: boolean
-  kiosk_dine_in: boolean; kiosk_auto_accept: boolean; pos_theme: string; pos_layout: Record<string, unknown>
+  kiosk_dine_in: boolean; kiosk_auto_accept: boolean; kiosk_quick_notes: string[]; kiosk_layout: Record<string, unknown>; pos_theme: string; pos_layout: Record<string, unknown>
   appearance: { admin: { style: string; mode: string; accent: string }; pos: { style: string; mode: string; accent: string } }
-  kds: { colorBy: 'type' | 'channel' | 'off'; types: Record<string, string>; channels: Record<string, string> }
+  kds: { colorBy: 'type' | 'channel' | 'station' | 'off'; itemFlow?: 'start_done' | 'done_only'; types: Record<string, string>; channels: Record<string, string>; stations?: { key: string; name: string; color: string }[] }
   printer: { mode: string; width: number; autoPrint: boolean; openDrawerOnCash: boolean; drawerPin: number; host: string; port: number; kitchenMode: string; kitchenHost: string; kitchenPort: number }
   loyalty: { enabled: boolean; pointsPerCurrency: number; redeemValue: number }
 }
@@ -266,8 +266,10 @@ export async function setOrderStatus(mid: string, orderId: string, status: Order
   }
   const stamp = status === 'ready' ? ', ready_at = now()' : status === 'served' ? ', served_at = now()' : status === 'completed' ? ', completed_at = now()' : ''
   await db.query(`UPDATE orders SET status = $2, updated_at = now()${stamp} WHERE id = $1`, [orderId, status])
-  if (status === 'ready' || status === 'served' || status === 'completed') await db.query('UPDATE order_items SET kds_done = true WHERE order_id = $1', [orderId])
-  if (status === 'preparing') await db.query('UPDATE order_items SET kds_done = false WHERE order_id = $1', [orderId])
+  // Bumping a whole order finishes any item not tapped yet (timed now, by whoever bumped); a recall reopens them.
+  if (status === 'ready' || status === 'served' || status === 'completed') await db.query('UPDATE order_items SET kds_done = true, kds_done_at = COALESCE(kds_done_at, now()), kds_done_by = COALESCE(kds_done_by, $2) WHERE order_id = $1', [orderId, by])
+  if (status === 'preparing') await db.query('UPDATE order_items SET kds_done = false, kds_done_at = NULL, kds_done_by = NULL WHERE order_id = $1', [orderId])
+  if (status === 'preparing' || status === 'ready') await db.query('UPDATE orders SET kitchen_started_at = COALESCE(kitchen_started_at, now()) WHERE id = $1', [orderId])
   return orderUpdated(mid, orderId, status === 'ready' ? 'order.ready' : 'order.updated')
 }
 

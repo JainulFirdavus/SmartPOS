@@ -8,6 +8,7 @@ import { api } from '@/lib/api'
 import { useData } from '@/lib/hooks'
 import { cx, money } from '@/lib/format'
 import { useAdmin, useAdminEvents } from '../session'
+import { kdsSettings, kdsStation } from '@rp/common/features'
 
 export type Dish = {
   id: string; categoryId: string | null; name: string; description: string | null; price: number; priceMax: number | null; priceUnit: 'ITEM' | 'SET' | 'PIECE'; cost: number; sku: string | null
@@ -161,6 +162,8 @@ function CategoryModal({ cat, onClose, onSaved }: { cat: Partial<Category>; onCl
 
 function DishModal({ dish, categories, groups, onClose, onSaved }: { dish: Partial<Dish>; categories: Category[]; groups: MenuData['modifierGroups']; onClose: () => void; onSaved: () => void }) {
   const { token, has } = useAdmin()
+  const { data: settings } = useData<{ kds?: any }>('/orders/settings', token)
+  const stations = kdsSettings(settings?.kds).stations
   const { toast } = useUI()
   const [f, setF] = useState<Partial<Dish>>({ ...dish })
   const [tags, setTags] = useState((dish.tags ?? []).join(', '))
@@ -195,7 +198,15 @@ function DishModal({ dish, categories, groups, onClose, onSaved }: { dish: Parti
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Category"><Select value={f.categoryId ?? ''} onChange={(e) => set('categoryId', e.target.value || null)}><option value="">— None —</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.emoji} {c.name}</option>)}</Select></Field>
-            <Field label="Kitchen station" hint="Which KDS screen shows it"><Select value={f.station ?? 'kitchen'} onChange={(e) => set('station', e.target.value)}><option value="kitchen">Kitchen</option><option value="bar">Bar / drinks</option><option value="grill">Grill</option><option value="dessert">Dessert</option></Select></Field>
+            <Field label="Kitchen station" hint={<>Which kitchen screen tab shows it · <a href="/admin/settings?tab=kds" className="font-semibold text-primary hover:underline">Manage stations</a></>}>
+              <div className="flex items-center gap-2">
+                <span className="size-4 shrink-0 rounded-full" style={{ background: kdsStation(settings?.kds, f.station ?? 'kitchen').color }} />
+                <Select value={f.station ?? 'kitchen'} onChange={(e) => set('station', e.target.value)}>
+                  {stations.map((st) => <option key={st.key} value={st.key}>{st.name}</option>)}
+                  {f.station && !stations.some((st) => st.key === f.station) && <option value={f.station}>{kdsStation(settings?.kds, f.station).name} (removed)</option>}
+                </Select>
+              </div>
+            </Field>
           </div>
           <div className="grid gap-3 sm:grid-cols-4">
             <Field label="Price"><Input type="number" step="0.01" min="0" value={f.price ?? ''} onChange={(e) => set('price', e.target.value as never)} /></Field>

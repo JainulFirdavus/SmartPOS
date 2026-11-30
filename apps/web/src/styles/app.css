@@ -242,6 +242,15 @@ body {
   color-scheme: dark;
 }
 [data-theme="super"][data-style="classic"][data-mode="dark"] { --primary-soft: color-mix(in srgb, var(--primary) 22%, #111a2e); }
+/* Classic dark for the kiosk (Settings → Kiosk screen). */
+[data-theme="kiosk"][data-style="classic"][data-mode="dark"] {
+  --bg: #121212; --surface: #1c1c1e; --surface-2: #26262a; --line: #313136;
+  --ink: #f5f5f4; --muted: #a8a29e; --faint: #78716c;
+  --primary-soft: color-mix(in srgb, var(--primary) 24%, #1c1c1e);
+  --success: #22c55e; --success-soft: #0f2a1a; --warning: #f59e0b; --warning-soft: #33250b; --danger: #f87171; --danger-soft: #3a1717;
+  --shadow: 0 12px 32px -18px #000;
+  color-scheme: dark;
+}
 
 /* Aurora dark: MenuLister's Aurora — night canvas, glass cards, violet/cyan light. */
 [data-style="aurora"][data-mode="dark"] {

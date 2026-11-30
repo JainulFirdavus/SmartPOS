@@ -11,6 +11,7 @@ import { money } from '@/lib/format'
 import { PAYMENT_LABEL } from '@/lib/orders'
 import { useAdmin } from '../session'
 import { BranchPicker } from '../branch'
+import { KitchenTimes } from './kitchen-times'
 
 const COLORS = ['#f97316', '#0ea5e9', '#22c55e', '#a855f7', '#eab308', '#ef4444']
 type Preset = 'today' | 'yesterday' | '7d' | '30d' | 'month' | 'custom'
@@ -146,6 +147,8 @@ export default function Reports() {
           </div>
         ) : <Skeleton className="h-32" />}
       </Card>
+
+      <KitchenTimes qs={qs} />
 
       <Card className="mt-6">
         <CardHeader title="Export" subtitle={`${has('accounting_export') ? 'Excel workbooks ready for your accounting software, or CSV.' : 'CSV on every plan. Excel exports come with the Standard plan.'}${multiBranch ? (branch ? ` Only ${outletName(branch)}.` : ' All branches.') : ''}`} icon={<FileSpreadsheet className="size-5" />} />

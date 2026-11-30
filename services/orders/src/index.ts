@@ -9,7 +9,7 @@ import {
   MIGRATIONS, acceptOrder, billChanged, billDetail, checkoutBill, createOrder, db, getSettings, nextOrderNumber, openBillForTable, orderUpdated,
   orderWithItems, ordersWithItems, releaseStock, resolveLines, scope, setOrderStatus, type LineInput,
 } from './core'
-import { advanced, branches, exportReport, parseRange, summary } from './reports'
+import { advanced, branches, exportReport, kitchenTimes, parseRange, summary } from './reports'
 
 const pos = { preHandler: requireMerchant({ roles: POS_ROLES }) }
 const cashierRoles = requireMerchant({ roles: ['owner', 'manager', 'cashier'] })
@@ -82,10 +82,22 @@ const appearanceSchema = z.object({
 })
 
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex colour like #f97316')
+const viewSchema = z.object({ layout: z.enum(['grid', 'list']), grid: z.enum(['compact', 'standard', 'large']) })
 const kdsSchema = z.object({
-  colorBy: z.enum(['type', 'channel', 'off']),
+  colorBy: z.enum(['type', 'channel', 'station', 'off']),
+  itemFlow: z.enum(['start_done', 'done_only']).default('start_done'),
   types: z.object({ dine_in: hex, takeaway: hex, delivery: hex }),
   channels: z.object({ POS: hex, QR: hex, KIOSK: hex, MOBILE: hex }),
+  stations: z.array(z.object({
+    key: z.string().regex(/^[a-z0-9][a-z0-9-]{0,29}$/, 'Station keys use lower-case letters, numbers and dashes'),
+    name: z.string().trim().min(1, 'Give every station a name').max(30),
+    color: hex,
+  })).min(1, 'Keep at least one kitchen station').max(20)
+    .refine((list) => new Set(list.map((x) => x.key)).size === list.length, 'Two stations have the same name'),
+  showPayment: z.boolean().default(true),
+  odsShowPayment: z.boolean().default(false),
+  kdsView: viewSchema.default({ layout: 'grid', grid: 'standard' }),
+  odsView: viewSchema.default({ layout: 'grid', grid: 'standard' }),
 })
 
 async function settingsRoutes(app: FastifyInstance) {
@@ -97,6 +109,24 @@ async function settingsRoutes(app: FastifyInstance) {
     paymentMethods: z.object({ cash: z.boolean(), card: z.boolean(), qr: z.boolean(), online: z.boolean().optional() }).refine((m) => m.cash || m.card || m.qr, 'Turn on at least one payment method'),
     duitnowQrImage: z.string().max(1_500_000), receiptFooter: z.string().max(200), ticker: z.string().max(400), defaultOrderType: z.enum(['dine_in', 'takeaway']),
     qrAutoAccept: z.boolean(), qrRequireName: z.boolean(), qrAllowTakeaway: z.boolean(), kioskDineIn: z.boolean(), kioskAutoAccept: z.boolean(),
+    kioskQuickNotes: z.array(z.string().trim().min(1).max(40)).max(16),
+    kioskLayout: z.object({
+      theme: z.object({ style: z.enum(['classic', 'aurora']), mode: z.enum(['light', 'dark']), accent: z.union([hex, z.literal('')]) }),
+      font: z.enum(['brand', 'modern', 'rounded', 'elegant', 'bold']),
+      autoFit: z.boolean(),
+      scale: z.number().int().min(70).max(140),
+      columns: z.enum(['auto', '2', '3', '4', '5', '6']),
+      cardSize: z.enum(['sm', 'md', 'lg']),
+      cardImage: z.enum(['wide', 'square', 'none']),
+      cardDescription: z.boolean(),
+      corners: z.enum(['sharp', 'soft', 'round']),
+      categoryNav: z.enum(['side', 'top']),
+      categoryImages: z.boolean(),
+      popup: z.enum(['center', 'sheet', 'full']),
+      popupImage: z.boolean(),
+      attractOffers: z.boolean(),
+      menuOffers: z.boolean(),
+    }),
     posTheme: z.enum(['service', 'midnight', 'forest', 'ember', 'pearl', 'sky', 'sunrise']),
     posLayout: z.object({ view: z.enum(['grid', 'list']), tileSize: z.enum(['sm', 'md', 'lg', 'xl']), showStock: z.boolean(), showImages: z.boolean(), menuPosition: z.enum(['left', 'top', 'bottom']).default('left'), menuSize: z.enum(['sm', 'md', 'lg']).default('md'), cartWidth: z.enum(['sm', 'md', 'lg']).default('md') }),
     appearance: z.object({ admin: appearanceSchema, pos: appearanceSchema }),
@@ -556,18 +586,26 @@ async function kioskRoutes(app: FastifyInstance) {
   app.post('/kiosk/orders', kiosk, async (req, reply) => {
     const mid = merchantId(req)
     await assertFeature(req, 'kiosk')
-    const b = parse(z.object({ type: z.enum(['dine_in', 'takeaway']), lines: z.array(line.omit({ custom: true, name: true, price: true })).min(1).max(60), customerName: z.string().trim().max(40).optional(), tableId: z.string().uuid().nullish() }), req.body)
+    const b = parse(z.object({ type: z.enum(['dine_in', 'takeaway']), lines: z.array(line.omit({ custom: true, name: true, price: true })).min(1).max(60), customerName: z.string().trim().max(40).optional(), note: z.string().trim().max(300).optional(), tableId: z.string().uuid().nullish() }), req.body)
     const settings = await getSettings(mid)
     if (b.type === 'dine_in' && !settings.kiosk_dine_in) throw badRequest('Dine-in is not available on the kiosk')
     const resolved = await resolveLines(mid, 'KIOSK', b.lines as LineInput[], false)
     const a = req.auth!
-    const order = await createOrder({ mid, oid: await outletOf(req), channel: 'KIOSK', type: b.type, tableId: b.tableId, lines: resolved, customerName: b.customerName, createdBy: a.typ === 'device' ? a.name : actorName(req), deviceId: a.typ === 'device' ? a.sub : null, accept: settings.kiosk_auto_accept })
+    const order = await createOrder({ mid, oid: await outletOf(req), channel: 'KIOSK', type: b.type, tableId: b.tableId, lines: resolved, customerName: b.customerName, note: b.note || null, createdBy: a.typ === 'device' ? a.name : actorName(req), deviceId: a.typ === 'device' ? a.sub : null, accept: settings.kiosk_auto_accept })
     reply.code(201)
     return { number: order.number, trackingToken: order.trackingToken, total: order.subtotal, status: order.status }
   })
 }
 
 /* ---------------- KDS / ODS ---------------- */
+
+/** Bills among `ids` that are paid (closed by a checkout). */
+async function paidBills(ids: (string | null | undefined)[]) {
+  const list = [...new Set(ids.filter(Boolean))] as string[]
+  if (!list.length) return new Set<string>()
+  const rows = await db.query<{ id: string }>("SELECT id FROM bills WHERE id = ANY($1::uuid[]) AND status = 'closed'", [list])
+  return new Set(rows.map((r) => r.id))
+}
 
 async function kitchenRoutes(app: FastifyInstance) {
   app.get('/kds', kitchen, async (req) => {
@@ -576,28 +614,75 @@ async function kitchenRoutes(app: FastifyInstance) {
     const outlet = a.typ === 'device' ? a.oid : a.oid ?? null
     const station = (req.query as { station?: string }).station
     const list = await ordersWithItems("o.merchant_id = $1 AND ($2::uuid IS NULL OR o.outlet_id = $2) AND (o.status IN ('accepted','preparing') OR (o.status = 'ready' AND o.ready_at > now() - interval '20 minutes'))", [mid, outlet])
+    const paid = await paidBills(list.map((o) => o.billId))
     return list
-      .map((o) => ({ ...o, items: o.items.filter((i: any) => i.qty > 0 && (!station || station === 'all' || i.station === station)) }))
+      .map((o) => ({ ...o, paid: !!o.billId && paid.has(o.billId), items: o.items.filter((i: any) => i.qty > 0 && (!station || station === 'all' || i.station === station)) }))
       .filter((o) => o.items.length)
   })
 
-  app.post('/order-items/:id/done', kitchen, async (req) => {
+  /**
+   * Kitchen item actions, each timed and signed: start (cooking), done, or reset (back to waiting).
+   * The first started/finished item moves the order to "preparing"; the last finished one makes it ready.
+   */
+  async function kitchenItem(req: FastifyRequest, itemId: string, action: 'start' | 'done' | 'reset') {
     const mid = merchantId(req)
-    const { done } = parse(z.object({ done: z.boolean() }), req.body)
-    const item = await db.maybeOne('UPDATE order_items SET kds_done = $3 WHERE id = $1 AND merchant_id = $2 RETURNING order_id', [id(req), mid, done])
+    const by = actorName(req)
+    const sql = {
+      start: 'UPDATE order_items SET kds_started_at = COALESCE(kds_started_at, now()), kds_started_by = COALESCE(kds_started_by, $3), kds_done = false, kds_done_at = NULL, kds_done_by = NULL WHERE id = $1 AND merchant_id = $2 RETURNING order_id',
+      done: 'UPDATE order_items SET kds_done = true, kds_done_at = now(), kds_done_by = $3 WHERE id = $1 AND merchant_id = $2 RETURNING order_id',
+      reset: 'UPDATE order_items SET kds_done = false, kds_done_at = NULL, kds_done_by = NULL, kds_started_at = NULL, kds_started_by = NULL WHERE id = $1 AND merchant_id = $2 RETURNING order_id',
+    }[action]
+    const item = await db.maybeOne(sql, action === 'reset' ? [itemId, mid] : [itemId, mid, by])
     if (!item) throw notFound('Item not found')
     const order = await db.one('SELECT status FROM orders WHERE id = $1', [item.order_id])
-    if (done && order.status === 'accepted') await db.query("UPDATE orders SET status = 'preparing', updated_at = now() WHERE id = $1", [item.order_id])
-    const left = await db.one<{ n: number }>('SELECT count(*)::int AS n FROM order_items WHERE order_id = $1 AND NOT kds_done AND qty > 0', [item.order_id])
-    if (!left.n && ['accepted', 'preparing'].includes(order.status)) return setOrderStatus(mid, item.order_id, 'ready', actorName(req))
+    if (action !== 'reset' && order.status === 'accepted') await db.query("UPDATE orders SET status = 'preparing', kitchen_started_at = COALESCE(kitchen_started_at, now()), updated_at = now() WHERE id = $1", [item.order_id])
+    if (action === 'done') {
+      const left = await db.one<{ n: number }>('SELECT count(*)::int AS n FROM order_items WHERE order_id = $1 AND NOT kds_done AND qty > 0', [item.order_id])
+      if (!left.n && ['accepted', 'preparing'].includes(order.status)) return setOrderStatus(mid, item.order_id, 'ready', by)
+    }
     return orderUpdated(mid, item.order_id)
+  }
+
+  app.post('/order-items/:id/kds', kitchen, async (req) => kitchenItem(req, id(req), parse(z.object({ action: z.enum(['start', 'done', 'reset']) }), req.body).action))
+
+  /**
+   * Batch cooking from the KDS "All day" panel: start or finish the same dish across several tickets at once.
+   * Each ticket item is still timed and signed on its own; items whose order already left the kitchen are skipped.
+   */
+  app.post('/order-items/kds-batch', kitchen, async (req) => {
+    const mid = merchantId(req)
+    const b = parse(z.object({ ids: z.array(z.string().uuid()).min(1).max(200), action: z.enum(['start', 'done']) }), req.body)
+    const rows = await db.query<{ id: string }>(
+      `SELECT i.id FROM order_items i JOIN orders o ON o.id = i.order_id
+       WHERE i.id = ANY($1::uuid[]) AND i.merchant_id = $2 AND i.qty > 0 AND NOT i.kds_done AND o.status IN ('accepted','preparing')
+         AND ($3::text = 'done' OR i.kds_started_at IS NULL)
+       ORDER BY o.created_at, i.created_at`,
+      [b.ids, mid, b.action],
+    )
+    for (const r of rows) await kitchenItem(req, r.id, b.action)
+    return { ok: true, count: rows.length, skipped: b.ids.length - rows.length }
+  })
+
+  /** Older screens: { done: true | false }. */
+  app.post('/order-items/:id/done', kitchen, async (req) => kitchenItem(req, id(req), parse(z.object({ done: z.boolean() }), req.body).done ? 'done' : 'reset'))
+
+  /** "Start all": starts every waiting item of the order (optionally only one station's). */
+  app.post('/orders/:id/kds-start', kitchen, async (req) => {
+    const mid = merchantId(req)
+    const station = parse(z.object({ station: z.string().max(30).optional() }), req.body ?? {}).station
+    const order = await db.maybeOne('SELECT id, status FROM orders WHERE id = $1 AND merchant_id = $2', [id(req), mid])
+    if (!order) throw notFound('Order not found')
+    if (!['accepted', 'preparing'].includes(order.status)) throw conflict('This order is not in the kitchen')
+    await db.query("UPDATE order_items SET kds_started_at = now(), kds_started_by = $3 WHERE order_id = $1 AND qty > 0 AND kds_started_at IS NULL AND NOT kds_done AND ($2::text IS NULL OR $2 = 'all' OR station = $2)", [order.id, station ?? null, actorName(req)])
+    await db.query("UPDATE orders SET status = 'preparing', kitchen_started_at = COALESCE(kitchen_started_at, now()), updated_at = now() WHERE id = $1", [order.id])
+    return orderUpdated(mid, order.id)
   })
 
   app.get('/ods', kitchen, async (req) => {
     const mid = merchantId(req)
     const a = req.auth!
     const outlet = a.typ === 'device' ? a.oid : a.oid ?? null
-    const rows = await db.query("SELECT id, number, status, type, channel, customer_name, table_name, ready_at, created_at FROM orders WHERE merchant_id = $1 AND ($2::uuid IS NULL OR outlet_id = $2) AND ((status IN ('accepted','preparing') AND created_at > now() - interval '6 hours') OR (status = 'ready' AND ready_at > now() - interval '30 minutes')) ORDER BY created_at", [mid, outlet])
+    const rows = await db.query("SELECT o.id, o.number, o.status, o.type, o.channel, o.customer_name, o.table_name, o.ready_at, o.created_at, (b.status = 'closed') AS paid FROM orders o LEFT JOIN bills b ON b.id = o.bill_id WHERE o.merchant_id = $1 AND ($2::uuid IS NULL OR o.outlet_id = $2) AND ((o.status IN ('accepted','preparing') AND o.created_at > now() - interval '6 hours') OR (o.status = 'ready' AND o.ready_at > now() - interval '30 minutes')) ORDER BY o.created_at", [mid, outlet])
     const settings = await getSettings(mid)
     return { storeName: settings.store_name, preparing: rowsToCamel(rows.filter((r) => r.status !== 'ready')), ready: rowsToCamel(rows.filter((r) => r.status === 'ready')) }
   })
@@ -697,6 +782,15 @@ async function reportRoutes(app: FastifyInstance) {
     const s = await getSettings(mid)
     const r = parseRange(req.query as Record<string, string>, s.timezone)
     return summary(mid, r.from, r.to, r.tz, branchOf(req))
+  })
+
+  /** Kitchen times: how long orders wait and cook, per station and per dish, plus each order's timeline. */
+  app.get('/reports/kitchen', admin, async (req) => {
+    const mid = merchantId(req)
+    await assertFeature(req, 'kds', 'Kitchen times come with the kitchen display.')
+    const s = await getSettings(mid)
+    const r = parseRange(req.query as Record<string, string>, s.timezone)
+    return kitchenTimes(mid, r.from, r.to, branchOf(req))
   })
 
   /** Every branch side by side (sales in the range + live orders and open bills). Defaults to today. */
