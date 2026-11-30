@@ -141,3 +141,33 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
 }
 export const CHANNEL_LABELS: Record<Channel, string> = { POS: 'POS', QR: 'QR order', KIOSK: 'Kiosk', MOBILE: 'Mobile POS' }
 export const ORDER_TYPE_LABELS: Record<OrderType, string> = { dine_in: 'Dine-in', takeaway: 'Takeaway', delivery: 'Delivery' }
+
+/* ---- Kitchen display colours (Settings → Kitchen display) ---- */
+
+export type KdsColorBy = 'type' | 'channel' | 'off'
+export type KdsSettings = { colorBy: KdsColorBy; types: Record<OrderType, string>; channels: Record<Channel, string> }
+export const KDS_DEFAULTS: KdsSettings = {
+  colorBy: 'type',
+  types: { dine_in: '#2563eb', takeaway: '#f97316', delivery: '#9333ea' },
+  channels: { POS: '#475569', QR: '#059669', KIOSK: '#ca8a04', MOBILE: '#0891b2' },
+}
+
+/** Colour of a kitchen ticket, or null when colouring is off. Unknown/missing values fall back to the defaults. */
+export function kdsColor(kds: Partial<KdsSettings> | null | undefined, order: { type: string; channel: string }): string | null {
+  const k = { ...KDS_DEFAULTS, ...kds }
+  if (k.colorBy === 'off') return null
+  if (k.colorBy === 'channel') return k.channels?.[order.channel as Channel] ?? KDS_DEFAULTS.channels[order.channel as Channel] ?? null
+  return k.types?.[order.type as OrderType] ?? KDS_DEFAULTS.types[order.type as OrderType] ?? null
+}
+
+/** Black or white text, whichever reads better on the given hex background. */
+export function textOn(hex: string): '#000000' | '#ffffff' {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
+  if (!m) return '#ffffff'
+  const [r, g, b] = m.slice(1).map((x) => {
+    const c = parseInt(x, 16) / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+  return lum > 0.4 ? '#000000' : '#ffffff'
+}

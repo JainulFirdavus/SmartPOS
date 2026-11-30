@@ -9,7 +9,7 @@ import { useData } from '@/lib/hooks'
 import { date } from '@/lib/format'
 import { useAdmin } from '../session'
 
-type Promo = { id: string; title: string; description: string | null; discountLabel: string; promoCode: string | null; imageUrl: string | null; emoji: string; color: string; showOnMenu: boolean; showOnDisplay: boolean; startsAt: string | null; endsAt: string | null; isActive: boolean }
+type Promo = { id: string; title: string; description: string | null; discountLabel: string; promoCode: string | null; imageUrl: string | null; emoji: string; color: string; showOnMenu: boolean; showOnDisplay: boolean; showOnKiosk: boolean; startsAt: string | null; endsAt: string | null; isActive: boolean }
 
 export default function Promotions() {
   const { token } = useAdmin()
@@ -19,8 +19,8 @@ export default function Promotions() {
   const live = (p: Promo) => p.isActive && (!p.startsAt || new Date(p.startsAt) <= new Date()) && (!p.endsAt || new Date(p.endsAt) >= new Date())
   return (
     <>
-      <PageHeader title="Promotions" subtitle="Offers shown on the QR menu (pop-up and offer cards) and on the customer display next to the POS."
-        actions={<Button icon={<Plus className="size-4" />} onClick={() => setEdit({ title: '', discountLabel: '', emoji: '🎉', color: '#f97316', showOnMenu: true, showOnDisplay: true, isActive: true })}>Promotion</Button>} />
+      <PageHeader title="Promotions" subtitle="Offers shown on the QR menu (pop-up and offer cards), the self-ordering kiosk and the customer display next to the POS."
+        actions={<Button icon={<Plus className="size-4" />} onClick={() => setEdit({ title: '', discountLabel: '', emoji: '🎉', color: '#f97316', showOnMenu: true, showOnDisplay: true, showOnKiosk: true, isActive: true })}>Promotion</Button>} />
       {loading && !data ? <Spinner /> : data?.length ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {data.map((p) => (
@@ -35,6 +35,7 @@ export default function Promotions() {
                   <Badge tone={live(p) ? 'success' : 'neutral'} dot>{live(p) ? 'Live' : p.isActive ? 'Scheduled / ended' : 'Off'}</Badge>
                   {p.promoCode && <Badge tone="primary">{p.promoCode}</Badge>}
                   {p.showOnMenu && <Badge>QR menu</Badge>}
+                  {p.showOnKiosk !== false && <Badge>Kiosk</Badge>}
                   {p.showOnDisplay && <Badge>Customer display</Badge>}
                 </div>
                 <div className="mt-3 flex items-center justify-between text-xs text-muted">
@@ -64,7 +65,7 @@ function PromoModal({ promo, onClose, onSaved }: { promo: Partial<Promo>; onClos
   const save = async () => {
     setBusy(true)
     try {
-      const body = { title: f.title, description: f.description || null, discountLabel: f.discountLabel || '', promoCode: f.promoCode || null, imageUrl: f.imageUrl || null, emoji: f.emoji || '🎉', color: f.color || '#f97316', showOnMenu: !!f.showOnMenu, showOnDisplay: !!f.showOnDisplay, isActive: !!f.isActive, startsAt: f.startsAt || null, endsAt: f.endsAt ? `${toLocal(f.endsAt)}T23:59:59` : null }
+      const body = { title: f.title, description: f.description || null, discountLabel: f.discountLabel || '', promoCode: f.promoCode || null, imageUrl: f.imageUrl || null, emoji: f.emoji || '🎉', color: f.color || '#f97316', showOnMenu: !!f.showOnMenu, showOnDisplay: !!f.showOnDisplay, showOnKiosk: f.showOnKiosk !== false, isActive: !!f.isActive, startsAt: f.startsAt || null, endsAt: f.endsAt ? `${toLocal(f.endsAt)}T23:59:59` : null }
       await api(promo.id ? `/catalog/promotions/${promo.id}` : '/catalog/promotions', { method: promo.id ? 'PUT' : 'POST', body, token })
       toast('Promotion saved')
       onSaved()
@@ -94,6 +95,7 @@ function PromoModal({ promo, onClose, onSaved }: { promo: Partial<Promo>; onClos
           <ImageField token={token} value={f.imageUrl} onChange={(u) => set('imageUrl', u)} label="Image (optional)" />
           <Toggle checked={!!f.isActive} onChange={(v) => set('isActive', v)} label="Active" />
           <Toggle checked={!!f.showOnMenu} onChange={(v) => set('showOnMenu', v)} label="On QR menu" />
+          <Toggle checked={f.showOnKiosk !== false} onChange={(v) => set('showOnKiosk', v)} label="On kiosk" />
           <Toggle checked={!!f.showOnDisplay} onChange={(v) => set('showOnDisplay', v)} label="On customer display" />
         </div>
       </div>

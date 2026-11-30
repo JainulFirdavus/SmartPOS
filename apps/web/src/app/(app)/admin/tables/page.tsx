@@ -21,7 +21,7 @@ export default function TablesPage() {
   const [preview, setPreview] = useState<Table | null>(null)
   const [origin, setOrigin] = useState('')
   useEffect(() => setOrigin(window.location.origin), [])
-  const qrUrl = (t: Table) => `${origin}/q/${t.qrToken}`
+  const qrUrl = (t: Table) => `${origin}/table/${t.qrToken}`
   const areas = useMemo(() => [...new Set((data ?? []).map((t) => t.area))], [data])
   const isLocal = /localhost|127\.0\.0\.1/.test(origin)
 

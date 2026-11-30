@@ -88,7 +88,7 @@ export default function OrderTracker({ token }: { token: string }) {
       </section>
 
       <section className="mbt-card mbt-actions">
-        {order.tableToken && <a className="mbt-link" href={`/q/${order.tableToken}`}>+ Order more</a>}
+        {order.tableToken && <a className="mbt-link" href={`/table/${order.tableToken}`}>+ Order more</a>}
         {order.tableToken && <button type="button" className="mbt-link ghost" style={{ border: 0, font: 'inherit', cursor: 'pointer' }} onClick={() => fetch(`/api/orders/public/tables/${order.tableToken}/call`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"reason":"bill"}' })}>🧾 Ask for the bill</button>}
       </section>
 

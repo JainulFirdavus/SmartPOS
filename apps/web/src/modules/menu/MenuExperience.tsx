@@ -470,7 +470,7 @@ function MenuBrowseView({ menu, table }: { menu: OrderMenu; table?: TableInfo })
 
     {selected && <DishSheet selected={selected} groups={groupsFor(selected.item)} ordering={!!table} priceText={priceText} money={money} onClose={() => setSelected(null)} onAdd={(qty, mods, note) => { addLine(selected.item, qty, mods, note); setSelected(null) }} />}
 
-    {table && cartOpen && <CartSheet table={table} cart={cart} setCart={setCart} money={money} total={cartTotal} onClose={() => setCartOpen(false)} onPlaced={(token) => { setCart([]); try { localStorage.removeItem(cartKey) } catch { /* ignore */ } router.push(`/o/${token}`) }} />}
+    {table && cartOpen && <CartSheet table={table} cart={cart} setCart={setCart} money={money} total={cartTotal} onClose={() => setCartOpen(false)} onPlaced={(token) => { setCart([]); try { localStorage.removeItem(cartKey) } catch { /* ignore */ } router.push(`/order/${token}`) }} />}
   </main>
 }
 

@@ -15,6 +15,7 @@ export type Settings = {
   default_order_type: OrderType; qr_auto_accept: boolean; qr_require_name: boolean; qr_allow_takeaway: boolean
   kiosk_dine_in: boolean; kiosk_auto_accept: boolean; pos_theme: string; pos_layout: Record<string, unknown>
   appearance: { admin: { style: string; mode: string; accent: string }; pos: { style: string; mode: string; accent: string } }
+  kds: { colorBy: 'type' | 'channel' | 'off'; types: Record<string, string>; channels: Record<string, string> }
   printer: { mode: string; width: number; autoPrint: boolean; openDrawerOnCash: boolean; drawerPin: number; host: string; port: number; kitchenMode: string; kitchenHost: string; kitchenPort: number }
   loyalty: { enabled: boolean; pointsPerCurrency: number; redeemValue: number }
 }

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { BarChart3, Boxes, ClipboardList, CreditCard, ExternalLink, FileText, Gift, Heart, LayoutDashboard, MonitorSmartphone, Palette, QrCode, Settings, ShieldCheck, SlidersHorizontal, Store, UtensilsCrossed, Users, Vault } from 'lucide-react'
+import { BarChart3, BookOpen, Boxes, ClipboardList, CreditCard, ExternalLink, FileText, Gift, Heart, LayoutDashboard, MonitorSmartphone, Palette, QrCode, Settings, ShieldCheck, SlidersHorizontal, Store, UtensilsCrossed, Users, Vault } from 'lucide-react'
 import { Logo } from '@/components/marketing'
 import { PortalShell, type NavGroup } from '@/components/portal-shell'
 import { DEFAULT_APPEARANCE, ThemeRoot } from '@/components/theme'
@@ -26,6 +26,7 @@ function Shell({ children }: { children: ReactNode }) {
     { title: 'Menu', items: [
       { href: '/admin/menu', label: 'Menu & dishes', icon: UtensilsCrossed, exact: true },
       { href: '/admin/menu/options', label: 'Options & add-ons', icon: SlidersHorizontal },
+      { href: '/admin/menu/qr', label: 'QR menu', icon: BookOpen },
       { href: '/admin/menu/design', label: 'QR menu design', icon: Palette },
       { href: '/admin/promotions', label: 'Promotions', icon: Gift },
     ] },
@@ -67,7 +68,7 @@ function Shell({ children }: { children: ReactNode }) {
       user={{ name: me.user.name, sub: me.merchant.name }}
       onSignOut={signOut}
       banner={banner}
-      footer={<div className="px-3 pb-3"><a href={`/m/${me.merchant.slug}`} target="_blank" rel="noreferrer" className="flex items-center justify-between rounded-xl border border-line px-3 py-2.5 text-sm font-semibold hover:bg-surface-2">View QR menu <ExternalLink className="size-4 text-muted" /></a></div>}
+      footer={<div className="px-3 pb-3"><a href={`/menu/${me.merchant.slug}`} target="_blank" rel="noreferrer" className="flex items-center justify-between rounded-xl border border-line px-3 py-2.5 text-sm font-semibold hover:bg-surface-2">View QR menu <ExternalLink className="size-4 text-muted" /></a></div>}
     >
       {children}
     </PortalShell>

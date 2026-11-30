@@ -68,10 +68,10 @@ async function menuTree(mid: string, opts: { channel?: Channel | 'ALL'; includeH
   return { categories: cats, modifierGroups: groups }
 }
 
-async function activePromotions(mid: string, where: 'menu' | 'display') {
+async function activePromotions(mid: string, where: 'menu' | 'display' | 'kiosk') {
   return rowsToCamel(
     await db.query(
-      `SELECT * FROM promotions WHERE merchant_id = $1 AND is_active AND ${where === 'menu' ? 'show_on_menu' : 'show_on_display'}
+      `SELECT * FROM promotions WHERE merchant_id = $1 AND is_active AND ${where === 'menu' ? 'show_on_menu' : where === 'kiosk' ? 'show_on_kiosk' : 'show_on_display'}
        AND (starts_at IS NULL OR starts_at <= now()) AND (ends_at IS NULL OR ends_at >= now()) ORDER BY sort_order, created_at`,
       [mid],
     ),
@@ -354,12 +354,12 @@ async function adminRoutes(app: FastifyInstance) {
   })
 
   /* Promotions */
-  const promoBody = z.object({ title: z.string().trim().min(2).max(80), description: z.string().max(500).nullish(), discountLabel: z.string().max(40).optional(), promoCode: z.string().max(30).nullish(), imageUrl: z.string().max(2000).nullish(), emoji: z.string().max(8).optional(), color: z.string().max(20).optional(), showOnMenu: z.boolean().optional(), showOnDisplay: z.boolean().optional(), startsAt: z.coerce.date().nullish(), endsAt: z.coerce.date().nullish(), isActive: z.boolean().optional(), sortOrder: z.number().int().optional() })
+  const promoBody = z.object({ title: z.string().trim().min(2).max(80), description: z.string().max(500).nullish(), discountLabel: z.string().max(40).optional(), promoCode: z.string().max(30).nullish(), imageUrl: z.string().max(2000).nullish(), emoji: z.string().max(8).optional(), color: z.string().max(20).optional(), showOnMenu: z.boolean().optional(), showOnDisplay: z.boolean().optional(), showOnKiosk: z.boolean().optional(), startsAt: z.coerce.date().nullish(), endsAt: z.coerce.date().nullish(), isActive: z.boolean().optional(), sortOrder: z.number().int().optional() })
   app.get('/promotions', admin, async (req) => rowsToCamel(await db.query('SELECT * FROM promotions WHERE merchant_id = $1 ORDER BY sort_order, created_at DESC', [merchantId(req)])))
   app.post('/promotions', admin, async (req, reply) => {
     const mid = merchantId(req)
     const b = parse(promoBody, req.body)
-    const row = await db.one('INSERT INTO promotions (merchant_id, title, description, discount_label, promo_code, image_url, emoji, color, show_on_menu, show_on_display, starts_at, ends_at, is_active, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *', [mid, b.title, b.description ?? null, b.discountLabel ?? '', b.promoCode ?? null, b.imageUrl ?? null, b.emoji ?? '🎉', b.color ?? '#f97316', b.showOnMenu ?? true, b.showOnDisplay ?? true, b.startsAt ?? null, b.endsAt ?? null, b.isActive ?? true, b.sortOrder ?? 0])
+    const row = await db.one('INSERT INTO promotions (merchant_id, title, description, discount_label, promo_code, image_url, emoji, color, show_on_menu, show_on_display, show_on_kiosk, starts_at, ends_at, is_active, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *', [mid, b.title, b.description ?? null, b.discountLabel ?? '', b.promoCode ?? null, b.imageUrl ?? null, b.emoji ?? '🎉', b.color ?? '#f97316', b.showOnMenu ?? true, b.showOnDisplay ?? true, b.showOnKiosk ?? true, b.startsAt ?? null, b.endsAt ?? null, b.isActive ?? true, b.sortOrder ?? 0])
     await menuChanged(mid)
     reply.code(201)
     return toCamel(row)
@@ -413,7 +413,7 @@ async function deviceRoutes(app: FastifyInstance) {
     const q = req.query as { channel?: string }
     const a = req.auth!
     const channel = (q.channel as Channel) ?? (a.typ === 'device' && a.dtype === 'KIOSK' ? 'KIOSK' : 'POS')
-    const [restaurant, tree, promotions] = await Promise.all([db.one('SELECT * FROM restaurants WHERE merchant_id = $1', [mid]), menuTree(mid, { channel }), activePromotions(mid, 'display')])
+    const [restaurant, tree, promotions] = await Promise.all([db.one('SELECT * FROM restaurants WHERE merchant_id = $1', [mid]), menuTree(mid, { channel }), activePromotions(mid, channel === 'KIOSK' ? 'kiosk' : 'display')])
     return { restaurant: toCamel(restaurant), ...tree, promotions }
   })
 }

@@ -38,7 +38,7 @@ export default function MenuDesign() {
       setBusy(false)
     }
   }
-  const url = `/m/${me.merchant.slug}`
+  const url = `/menu/${me.merchant.slug}`
   return (
     <>
       <PageHeader title="QR menu design" subtitle="How your digital menu looks on guests’ phones. Same menu as the POS — only the look changes here."

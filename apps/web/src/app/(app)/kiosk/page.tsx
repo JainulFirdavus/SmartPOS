@@ -13,7 +13,8 @@ import { kitchenTicketBytes } from '@rp/common/escpos'
 import { localPrinterMode, sendBytes } from '@/lib/printing'
 import type { ModGroup, MenuItem } from '../pos/parts'
 
-type Menu = { restaurant: { name: string; logoUrl: string | null; accentColor: string; kioskHeadline: string; kioskImageUrl: string | null; coverImageUrl: string | null; currency: string }; categories: { id: string; name: string; emoji: string; imageUrl: string | null; items: (MenuItem & { description: string | null })[] }[]; modifierGroups: ModGroup[]; promotions: any[] }
+type Menu = { restaurant: { name: string; logoUrl: string | null; accentColor: string; kioskHeadline: string; kioskImageUrl: string | null; coverImageUrl: string | null; currency: string }; categories: { id: string; name: string; emoji: string; imageUrl: string | null; items: (MenuItem & { description: string | null })[] }[]; modifierGroups: ModGroup[]; promotions: Promo[] }
+type Promo = { id: string; title: string; description: string | null; discountLabel: string; promoCode: string | null; imageUrl: string | null; emoji: string; color: string }
 type Line = { key: string; itemId: string; name: string; unit: number; qty: number; modifierIds: string[]; modifierNames: string[]; emoji: string; imageUrl: string | null }
 type Step = 'attract' | 'menu' | 'review' | 'done'
 const IDLE_MS = 90_000
@@ -35,6 +36,8 @@ function Kiosk({ token }: { token: string }) {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<{ number: string; status: string; total: number } | null>(null)
+  const [slide, setSlide] = useState(0)
+  const [offer, setOffer] = useState<Promo | null>(null)
   const idle = useRef<number | null>(null)
 
   const load = useCallback(async () => {
@@ -73,6 +76,12 @@ function Kiosk({ token }: { token: string }) {
   const total = round2(lines.reduce((s, l) => s + l.unit * l.qty, 0))
   const count = lines.reduce((s, l) => s + l.qty, 0)
   const current = menu?.categories.find((c) => c.id === cat)
+  const promos: Promo[] = menu?.promotions ?? []
+  useEffect(() => {
+    if (promos.length < 2 || step !== 'attract') return
+    const t = setInterval(() => setSlide((n) => (n + 1) % promos.length), 5000)
+    return () => clearInterval(t)
+  }, [promos.length, step])
 
   const add = (l: Omit<Line, 'key'>) => {
     const key = `${l.itemId}|${[...l.modifierIds].sort().join(',')}`
@@ -106,15 +115,30 @@ function Kiosk({ token }: { token: string }) {
   return (
     <ThemeRoot theme="kiosk" accent={r.accentColor} className="no-select h-dvh overflow-hidden">
       {step === 'attract' && (
-        <div role="button" tabIndex={0} className="relative flex h-full w-full cursor-pointer flex-col items-center justify-end overflow-hidden text-white" onClick={() => setStep('menu')} onKeyDown={(e) => e.key === 'Enter' && setStep('menu')}>
+        <div role="button" tabIndex={0} className="relative flex h-full w-full cursor-pointer flex-col items-center justify-end overflow-y-auto text-white [@media(max-height:820px)]:justify-center" onClick={() => setStep('menu')} onKeyDown={(e) => e.key === 'Enter' && setStep('menu')}>
           <div className="absolute inset-0 bg-gradient-to-br from-primary to-primary-deep" />
           {(r.kioskImageUrl || r.coverImageUrl) && <img src={r.kioskImageUrl || r.coverImageUrl!} alt="" className="absolute inset-0 size-full object-cover opacity-70" />}
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-          <div className="relative w-full max-w-3xl p-10 pb-16 text-center">
-            {r.logoUrl ? <img src={r.logoUrl} alt="" className="mx-auto mb-6 size-28 rounded-[32px] bg-white object-cover shadow-2xl" /> : <div className="mx-auto mb-6 grid size-28 place-items-center rounded-[32px] bg-white/20 font-display text-5xl font-extrabold backdrop-blur">{r.name.charAt(0)}</div>}
-            <h1 className="font-display text-6xl font-extrabold leading-tight sm:text-7xl">{r.kioskHeadline || 'Order here'}</h1>
+          <div className="relative w-full max-w-3xl p-10 pb-16 text-center [@media(max-height:820px)]:py-6">
+            {r.logoUrl ? <img src={r.logoUrl} alt="" className="mx-auto mb-6 size-28 rounded-[32px] bg-white object-cover shadow-2xl [@media(max-height:820px)]:hidden" /> : <div className="mx-auto mb-6 grid size-28 place-items-center rounded-[32px] bg-white/20 font-display text-5xl font-extrabold backdrop-blur [@media(max-height:820px)]:hidden">{r.name.charAt(0)}</div>}
+            <h1 className="font-display text-6xl font-extrabold leading-tight sm:text-7xl [@media(max-height:820px)]:text-5xl">{r.kioskHeadline || 'Order here'}</h1>
             <p className="mt-3 text-2xl text-white/85">{r.name}</p>
-            <div className="mt-12 grid gap-4 sm:grid-cols-2" onClick={(e) => e.stopPropagation()}>
+            {promos.length > 0 && (() => {
+              const p = promos[slide % promos.length]
+              return (
+                <div key={p.id} className="animate-pop mx-auto mt-8 flex max-w-2xl items-center gap-5 rounded-[32px] border border-white/25 bg-white/15 p-5 text-left backdrop-blur-xl">
+                  {p.imageUrl ? <img src={p.imageUrl} alt="" className="size-24 shrink-0 rounded-3xl object-cover" /> : <span className="grid size-24 shrink-0 place-items-center rounded-3xl bg-white/20 text-5xl">{p.emoji}</span>}
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold uppercase tracking-[.2em] text-white/75">Today’s offer</div>
+                    <div className="font-display text-4xl font-extrabold leading-tight">{p.discountLabel || p.title}</div>
+                    <div className="text-xl font-semibold">{p.discountLabel ? p.title : ''}</div>
+                    {p.description && <div className="mt-1 line-clamp-2 text-white/80">{p.description}</div>}
+                  </div>
+                  {promos.length > 1 && <div className="ml-auto flex shrink-0 flex-col gap-1.5">{promos.map((x, i) => <span key={x.id} className={`size-2 rounded-full ${i === slide % promos.length ? 'bg-white' : 'bg-white/40'}`} />)}</div>}
+                </div>
+              )
+            })()}
+            <div className="mt-12 grid gap-4 sm:grid-cols-2 [@media(max-height:820px)]:mt-6" onClick={(e) => e.stopPropagation()}>
               {settings.kioskDineIn && <KioskChoice icon={<UtensilsCrossed className="size-12" />} label="Eat here" onClick={() => { setType('dine_in'); setStep('menu') }} />}
               <KioskChoice icon={<ShoppingBag className="size-12" />} label="Take away" onClick={() => { setType('takeaway'); setStep('menu') }} className={settings.kioskDineIn ? '' : 'sm:col-span-2'} />
             </div>
@@ -141,6 +165,21 @@ function Kiosk({ token }: { token: string }) {
               ))}
             </nav>
             <main className="min-w-0 flex-1 overflow-y-auto p-6 pb-36 scroll-thin">
+              {promos.length > 0 && (
+                <section className="mb-7">
+                  <h2 className="mb-3 font-display text-2xl font-extrabold">✨ Today’s offers</h2>
+                  <div className="flex gap-4 overflow-x-auto pb-2 scrollbar-none">
+                    {promos.map((p) => (
+                      <button key={p.id} onClick={() => setOffer(p)} className="relative flex min-h-36 w-80 shrink-0 flex-col justify-end overflow-hidden rounded-[28px] p-5 text-left text-white shadow-card transition active:scale-[.98]" style={{ background: p.imageUrl ? `linear-gradient(180deg, #0000 20%, #000b), url(${p.imageUrl}) center/cover` : `linear-gradient(135deg, ${p.color || 'var(--primary)'}, color-mix(in srgb, ${p.color || 'var(--primary)'} 55%, #000))` }}>
+                        {!p.imageUrl && <span className="absolute right-4 top-3 text-5xl">{p.emoji}</span>}
+                        <span className="font-display text-3xl font-extrabold leading-none">{p.discountLabel || p.title}</span>
+                        <span className="mt-1 text-lg font-bold">{p.discountLabel ? p.title : ''}</span>
+                        {p.promoCode && <span className="mt-2 w-fit rounded-full bg-white/25 px-3 py-1 text-xs font-bold tracking-widest">CODE {p.promoCode}</span>}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
               <h2 className="mb-5 font-display text-3xl font-extrabold">{current?.emoji} {current?.name}</h2>
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-4">
                 {current?.items.map((i) => (
@@ -214,6 +253,21 @@ function Kiosk({ token }: { token: string }) {
         </button>
       )}
 
+      {offer && (
+        <div className="fixed inset-0 z-40 grid place-items-center bg-black/50 p-6" onClick={() => setOffer(null)}>
+          <div className="animate-pop w-full max-w-xl overflow-hidden rounded-[40px] bg-surface text-center" onClick={(e) => e.stopPropagation()}>
+            <div className="grid h-56 place-items-center text-white" style={{ background: offer.imageUrl ? `url(${offer.imageUrl}) center/cover` : `linear-gradient(135deg, ${offer.color || 'var(--primary)'}, #000a)` }}>{!offer.imageUrl && <span className="text-8xl">{offer.emoji}</span>}</div>
+            <div className="p-8">
+              <div className="font-display text-5xl font-extrabold text-primary">{offer.discountLabel}</div>
+              <div className="mt-2 font-display text-3xl font-extrabold">{offer.title}</div>
+              {offer.description && <p className="mt-3 text-xl text-muted">{offer.description}</p>}
+              {offer.promoCode && <div className="mx-auto mt-5 w-fit rounded-2xl border-2 border-dashed border-primary px-6 py-3 font-display text-2xl font-extrabold tracking-widest">{offer.promoCode}</div>}
+              <p className="mt-4 text-muted">Show this at the counter when you pay.</p>
+              <Button size="xl" className="mt-6 !h-16 w-full !text-xl" onClick={() => setOffer(null)}>Continue ordering</Button>
+            </div>
+          </div>
+        </div>
+      )}
       {item && <KioskItem item={item} groups={menu.modifierGroups.filter((g) => item.modifierGroupIds.includes(g.id))} money={money} onClose={() => setItem(null)} onAdd={add} />}
     </ThemeRoot>
   )

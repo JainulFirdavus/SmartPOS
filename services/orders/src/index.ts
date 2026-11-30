@@ -81,6 +81,13 @@ const appearanceSchema = z.object({
   accent: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex colour like #f97316'),
 })
 
+const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a hex colour like #f97316')
+const kdsSchema = z.object({
+  colorBy: z.enum(['type', 'channel', 'off']),
+  types: z.object({ dine_in: hex, takeaway: hex, delivery: hex }),
+  channels: z.object({ POS: hex, QR: hex, KIOSK: hex, MOBILE: hex }),
+})
+
 async function settingsRoutes(app: FastifyInstance) {
   app.get('/settings', anyScreen, async (req) => settingsOut(await getSettings(merchantId(req))))
 
@@ -93,6 +100,7 @@ async function settingsRoutes(app: FastifyInstance) {
     posTheme: z.enum(['service', 'midnight', 'forest', 'ember', 'pearl', 'sky', 'sunrise']),
     posLayout: z.object({ view: z.enum(['grid', 'list']), tileSize: z.enum(['sm', 'md', 'lg', 'xl']), showStock: z.boolean(), showImages: z.boolean(), menuPosition: z.enum(['left', 'top', 'bottom']).default('left'), menuSize: z.enum(['sm', 'md', 'lg']).default('md'), cartWidth: z.enum(['sm', 'md', 'lg']).default('md') }),
     appearance: z.object({ admin: appearanceSchema, pos: appearanceSchema }),
+    kds: kdsSchema,
     printer: z.object({ mode: z.enum(['browser', 'network', 'bluetooth', 'usb']), width: z.union([z.literal(58), z.literal(80)]), autoPrint: z.boolean(), openDrawerOnCash: z.boolean(), drawerPin: z.union([z.literal(0), z.literal(1)]), host: z.string().max(255), port: z.number().int().min(1).max(65535), kitchenMode: z.enum(['none', 'network', 'browser']), kitchenHost: z.string().max(255), kitchenPort: z.number().int().min(1).max(65535) }),
     loyalty: z.object({ enabled: z.boolean(), pointsPerCurrency: z.number().min(0).max(100), redeemValue: z.number().min(0).max(100) }),
   }).partial()
@@ -125,7 +133,7 @@ async function tableRoutes(app: FastifyInstance) {
        WHERE t.merchant_id = $1 AND ($2::uuid IS NULL OR t.outlet_id = $2) ORDER BY t.area, t.sort_order, t.name`,
       [mid, outlet],
     )
-    return rows.map((r) => ({ ...toCamel(r), billTotal: round2(r.bill_total), qrUrl: `${env.publicWebUrl}/q/${r.qr_token}` }))
+    return rows.map((r) => ({ ...toCamel(r), billTotal: round2(r.bill_total), qrUrl: `${env.publicWebUrl}/table/${r.qr_token}` }))
   })
 
   const tableBody = z.object({ name: z.string().trim().min(1).max(30), area: z.string().trim().max(30).optional(), seats: z.number().int().min(1).max(50).optional(), outletId: z.string().uuid().optional(), rfidUid: z.string().max(64).nullish(), sortOrder: z.number().int().optional(), isActive: z.boolean().optional() })
@@ -138,7 +146,7 @@ async function tableRoutes(app: FastifyInstance) {
     const row = await db.one('INSERT INTO tables (merchant_id, outlet_id, name, area, seats, qr_token, rfid_uid, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *', [mid, oid, b.name, b.area ?? 'Main', b.seats ?? 4, randomToken(9), b.rfidUid?.replace(/[^0-9A-Za-z]/g, '').toUpperCase() || null, order])
     await publish('tables.changed', { merchantId: mid }, [rooms.merchant(mid)])
     reply.code(201)
-    return { ...toCamel(row), qrUrl: `${env.publicWebUrl}/q/${row.qr_token}` }
+    return { ...toCamel(row), qrUrl: `${env.publicWebUrl}/table/${row.qr_token}` }
   })
 
   /** Bulk-create tables "T1".."Tn" (onboarding). */
@@ -171,7 +179,7 @@ async function tableRoutes(app: FastifyInstance) {
     const mid = merchantId(req)
     const row = await db.maybeOne('UPDATE tables SET qr_token = $3 WHERE id = $1 AND merchant_id = $2 RETURNING *', [id(req), mid, randomToken(9)])
     if (!row) throw notFound('Table not found')
-    return { ...toCamel(row), qrUrl: `${env.publicWebUrl}/q/${row.qr_token}` }
+    return { ...toCamel(row), qrUrl: `${env.publicWebUrl}/table/${row.qr_token}` }
   })
 
   app.delete('/tables/:id', admin, async (req) => {

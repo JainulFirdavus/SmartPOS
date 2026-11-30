@@ -34,7 +34,7 @@ Open http://localhost:3100.
 | POS | `/pair` → `/pos` | Cashier PIN `SEED_CASHIER_PIN`; waiter `2468`; manager `9999` |
 | Kitchen display | `/pair` → `/kds` | Kitchen PIN `SEED_KITCHEN_PIN` (screens work without a PIN) |
 | Kiosk / order display / customer display | `/pair` → `/kiosk`, `/ods`, `/pos/display` | — |
-| Guest QR menu | `/m/nasi-kandar-mamu-heritage` (menu only) or a table QR `/q/<token>` | — |
+| Guest QR menu | `/menu/nasi-kandar-mamu-heritage` (menu only) or a table QR `/table/<token>` | — |
 
 **Pair a screen:**
 1. In the Restaurant Admin open **Devices → Add device**, pick the type and get a code.
